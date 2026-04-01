@@ -2,7 +2,7 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { getUserId } from "@/lib/auth-store";
 import { studentService } from "@/services/student-service";
 import {
@@ -26,7 +26,9 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Eye, Trash2, Pencil } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Eye, Info, Pencil, Undo2 } from "lucide-react";
+import { FilterSection } from "@/components/listing/filter-section";
 
 const STATUS_LABEL: Record<JobApplicationStatusValue, string> = {
   [JOB_APPLICATION_STATUS.APPLIED]: "Candidatura enviada",
@@ -39,9 +41,33 @@ const STATUS_LABEL: Record<JobApplicationStatusValue, string> = {
   [JOB_APPLICATION_STATUS.EXPIRED]: "Vaga encerrada",
 };
 
-/** Status em que não pode excluir (backend: hired) */
-const CANNOT_DELETE_STATUSES: JobApplicationStatusValue[] = [
+const STATUS_IN_PROGRESS: JobApplicationStatusValue[] = [
+  JOB_APPLICATION_STATUS.APPLIED,
+  JOB_APPLICATION_STATUS.REVIEWING,
+  JOB_APPLICATION_STATUS.INTERVIEWING,
+  JOB_APPLICATION_STATUS.OFFER_SENT,
+];
+
+const STATUS_CLOSED: JobApplicationStatusValue[] = [
   JOB_APPLICATION_STATUS.HIRED,
+  JOB_APPLICATION_STATUS.REJECTED,
+  JOB_APPLICATION_STATUS.WITHDRAWN,
+  JOB_APPLICATION_STATUS.EXPIRED,
+];
+
+const SORT_OPTIONS = [
+  { sortBy: "createdAt" as const, sortOrder: "DESC" as const, label: "Mais recentes" },
+  { sortBy: "createdAt" as const, sortOrder: "ASC" as const, label: "Mais antigas" },
+  { sortBy: "updatedAt" as const, sortOrder: "DESC" as const, label: "Atualizadas recentemente" },
+  { sortBy: "updatedAt" as const, sortOrder: "ASC" as const, label: "Atualizadas há mais tempo" },
+];
+
+/** Status conclusivos: não é possível desistir (apenas visualizar) */
+const CANNOT_WITHDRAW_STATUSES: JobApplicationStatusValue[] = [
+  JOB_APPLICATION_STATUS.HIRED,
+  JOB_APPLICATION_STATUS.REJECTED,
+  JOB_APPLICATION_STATUS.WITHDRAWN,
+  JOB_APPLICATION_STATUS.EXPIRED,
 ];
 
 /** Status em que o estudante pode editar a carta de apresentação */
@@ -74,33 +100,64 @@ function companyName(app: JobApplicationRecord): string {
 export default function StudentApplicationsPage() {
   const queryClient = useQueryClient();
   const userId = getUserId();
-  const [confirmDelete, setConfirmDelete] = useState<JobApplicationRecord | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(true);
+  const [filterStatus, setFilterStatus] = useState<JobApplicationStatusValue | "">("");
+  const [appliedStatus, setAppliedStatus] = useState<JobApplicationStatusValue | "">("");
+  const [filterCompanyName, setFilterCompanyName] = useState("");
+  const [appliedCompanyName, setAppliedCompanyName] = useState("");
+  const [filterSort, setFilterSort] = useState("createdAt:DESC");
+  const [confirmWithdraw, setConfirmWithdraw] = useState<JobApplicationRecord | null>(null);
   const [editCoverLetter, setEditCoverLetter] = useState<JobApplicationRecord | null>(null);
   const [editCoverLetterValue, setEditCoverLetterValue] = useState("");
   const [editCoverLetterError, setEditCoverLetterError] = useState<string | null>(null);
 
   const { data: student, isLoading: loadingStudent } = useQuery({
     queryKey: ["student", "applications", userId],
-    queryFn: () => studentService.findByUserId(userId ?? ""),
+    queryFn: () => studentService.findMe(),
     enabled: !!userId,
   });
 
+  const queryParams = useMemo(() => {
+    const [sortBy, sortOrder] = filterSort.split(":");
+    return {
+      status: appliedStatus || undefined,
+      companyTradeName: appliedCompanyName.trim() || undefined,
+      limit: 100,
+      offset: 0,
+      sortBy: (["createdAt", "updatedAt"].includes(sortBy ?? "") ? sortBy : "createdAt") as "createdAt" | "updatedAt",
+      sortOrder: (sortOrder === "ASC" ? "ASC" : "DESC") as "ASC" | "DESC",
+    };
+  }, [appliedStatus, appliedCompanyName, filterSort]);
+
   const { data: applicationsData, isLoading: loadingApplications } = useQuery({
-    queryKey: ["job-applications", "list", student?.id],
-    queryFn: () =>
-      jobApplicationService.findMany({
-        limit: 100,
-        offset: 0,
-      }),
+    queryKey: ["job-applications", "list", student?.id, queryParams],
+    queryFn: () => jobApplicationService.findMany(queryParams),
     enabled: !!student?.id,
   });
 
-  const deleteMutation = useMutation({
-    mutationFn: (id: string) => jobApplicationService.delete(id),
+  const hasActiveFilters = !!appliedStatus || !!appliedCompanyName.trim();
+
+  function applyFilters() {
+    setAppliedStatus(filterStatus);
+    setAppliedCompanyName(filterCompanyName);
+  }
+
+  function clearFilters() {
+    setFilterStatus("");
+    setAppliedStatus("");
+    setFilterCompanyName("");
+    setAppliedCompanyName("");
+  }
+
+  const withdrawMutation = useMutation({
+    mutationFn: (id: string) =>
+      jobApplicationService.updateStatus(id, {
+        status: JOB_APPLICATION_STATUS.WITHDRAWN,
+      }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["job-applications"] });
-      setConfirmDelete(null);
-      toast.success("Candidatura excluída.");
+      setConfirmWithdraw(null);
+      toast.success("Você desistiu da candidatura.");
     },
     onError: (err) => {
       toast.error(getApiErrorMessage(err));
@@ -152,21 +209,94 @@ export default function StudentApplicationsPage() {
   }
 
   const applications = applicationsData?.records ?? [];
-  const canDelete = (app: JobApplicationRecord) =>
-    !CANNOT_DELETE_STATUSES.includes(app.status);
+  const canWithdraw = (app: JobApplicationRecord) =>
+    !CANNOT_WITHDRAW_STATUSES.includes(app.status);
   const canEditCoverLetter = (app: JobApplicationRecord) =>
     CAN_EDIT_COVER_LETTER_STATUSES.includes(app.status);
 
   const isLoading = loadingStudent || loadingApplications;
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto w-full max-w-5xl space-y-4 sm:space-y-6 px-3 sm:px-4">
       <div>
-        <h1 className="text-2xl font-bold text-foreground">Candidaturas</h1>
-        <p className="text-muted-foreground">
+        <h1 className="text-xl sm:text-2xl font-bold text-foreground">Candidaturas</h1>
+        <p className="text-sm text-muted-foreground">
           Acompanhe suas candidaturas e status.
         </p>
       </div>
+
+      <FilterSection
+        formId="student-applications-filter-form"
+        open={filtersOpen}
+        onOpenChange={setFiltersOpen}
+        onApply={applyFilters}
+        onClear={clearFilters}
+      >
+        <div className="space-y-2">
+          <label className="text-sm font-medium text-foreground block" htmlFor="filter-company">
+            Empresa
+          </label>
+          <Input
+            id="filter-company"
+            placeholder="Nome da empresa"
+            value={filterCompanyName}
+            onChange={(e) => setFilterCompanyName(e.target.value)}
+            className="w-full"
+            aria-label="Nome da empresa"
+          />
+        </div>
+        <div className="space-y-2">
+          <label className="text-sm font-medium text-foreground block" htmlFor="filter-status">
+            Status
+          </label>
+          <select
+            id="filter-status"
+            value={filterStatus}
+            onChange={(e) =>
+              setFilterStatus((e.target.value || "") as JobApplicationStatusValue | "")
+            }
+            className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            aria-label="Status"
+          >
+            <option value="">Todos</option>
+            <optgroup label="Em andamento">
+              {STATUS_IN_PROGRESS.map((value) => (
+                <option key={value} value={value}>
+                  {STATUS_LABEL[value]}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Encerradas">
+              {STATUS_CLOSED.map((value) => (
+                <option key={value} value={value}>
+                  {STATUS_LABEL[value]}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+        </div>
+        <div className="space-y-2">
+          <label className="text-sm font-medium text-foreground block" htmlFor="filter-sort">
+            Ordenar por
+          </label>
+          <select
+            id="filter-sort"
+            value={filterSort}
+            onChange={(e) => setFilterSort(e.target.value)}
+            className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            aria-label="Ordenar por"
+          >
+            {SORT_OPTIONS.map((opt) => (
+              <option
+                key={`${opt.sortBy}:${opt.sortOrder}`}
+                value={`${opt.sortBy}:${opt.sortOrder}`}
+              >
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </FilterSection>
 
       <Card>
         <CardHeader>
@@ -177,93 +307,177 @@ export default function StudentApplicationsPage() {
             <ApplicationsTableSkeleton />
           ) : applications.length === 0 ? (
             <p className="py-10 text-center text-muted-foreground">
-              Você ainda não se candidatou a nenhuma vaga.{" "}
-              <Link href="/student/jobs" className="text-primary underline">
-                Ver vagas abertas
-              </Link>
+              {hasActiveFilters
+                ? "Nenhuma candidatura encontrada com os filtros aplicados."
+                : (
+                    <>
+                      Você ainda não se candidatou a nenhuma vaga.{" "}
+                      <Link href="/student/jobs" className="text-primary underline">
+                        Ver vagas abertas
+                      </Link>
+                    </>
+                  )}
             </p>
           ) : (
-            <div className="overflow-x-auto rounded-md border">
-              <table className="w-full min-w-[640px] text-left text-sm">
-                <thead>
-                  <tr className="border-b bg-muted/50">
-                    <th className="px-4 py-3 font-medium text-foreground">Vaga</th>
-                    <th className="px-4 py-3 font-medium text-foreground">Empresa</th>
-                    <th className="px-4 py-3 font-medium text-foreground">Status</th>
-                    <th className="px-4 py-3 font-medium text-foreground">
-                      Data da candidatura
-                    </th>
-                    <th className="px-4 py-3 font-medium text-foreground text-right">
-                      Ações
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {applications.map((app) => (
-                    <tr
-                      key={app.id}
-                      className="border-b last:border-0 hover:bg-muted/30"
-                    >
-                      <td className="px-4 py-3">
-                        <Link
-                          href={`/student/applications/${app.id}`}
-                          className="font-medium text-primary hover:underline"
-                        >
-                          {app.jobOpening?.title ?? "—"}
-                        </Link>
-                      </td>
-                      <td className="px-4 py-3 text-muted-foreground">
+            <>
+              {/* Mobile: cards */}
+              <div className="md:hidden divide-y divide-border rounded-md border">
+                {applications.map((app) => (
+                  <div
+                    key={app.id}
+                    className="p-4 space-y-3"
+                  >
+                    <div className="min-w-0">
+                      <Link
+                        href={`/student/applications/${app.id}`}
+                        className="font-medium text-primary hover:underline line-clamp-2"
+                      >
+                        {app.jobOpening?.title ?? "—"}
+                      </Link>
+                      <p className="text-sm text-muted-foreground truncate mt-0.5">
                         {companyName(app)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className="inline-flex rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground"
-                          title={STATUS_LABEL[app.status]}
-                        >
-                          {STATUS_LABEL[app.status]}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {app.isAutoApply && (
+                        <span className="inline-flex rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary">
+                          Automática
                         </span>
-                      </td>
-                      <td className="px-4 py-3 text-muted-foreground">
+                      )}
+                      <span
+                        className="inline-flex rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground"
+                        title={STATUS_LABEL[app.status]}
+                      >
+                        {STATUS_LABEL[app.status]}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
                         {formatDate(app.createdAt)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex flex-wrap items-center justify-end gap-1">
-                          <Button variant="ghost" size="icon" asChild title="Ver detalhes">
-                            <Link href={`/student/applications/${app.id}`}>
-                              <Eye className="size-4" />
-                              <span className="sr-only">Ver detalhes</span>
-                            </Link>
-                          </Button>
-                          {canEditCoverLetter(app) && (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => openEditCoverLetter(app)}
-                              title="Editar carta de apresentação"
-                              aria-label="Editar carta de apresentação"
-                            >
-                              <Pencil className="size-4" />
-                            </Button>
-                          )}
-                          {canDelete(app) && (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => setConfirmDelete(app)}
-                              title="Excluir candidatura"
-                              aria-label="Excluir candidatura"
-                              className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                            >
-                              <Trash2 className="size-4" />
-                            </Button>
-                          )}
-                        </div>
-                      </td>
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <Button variant="outline" size="sm" asChild className="min-h-[44px] min-w-[44px] sm:min-w-0">
+                        <Link href={`/student/applications/${app.id}`}>
+                          <Eye className="h-4 w-4 sm:mr-1.5" />
+                          <span className="hidden sm:inline">Ver</span>
+                        </Link>
+                      </Button>
+                      {canEditCoverLetter(app) && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => openEditCoverLetter(app)}
+                          className="min-h-[44px] min-w-[44px] sm:min-w-0"
+                          aria-label="Editar carta"
+                        >
+                          <Pencil className="h-4 w-4 sm:mr-1.5" />
+                          <span className="hidden sm:inline">Editar carta</span>
+                        </Button>
+                      )}
+                      {canWithdraw(app) && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setConfirmWithdraw(app)}
+                          className="min-h-[44px] min-w-[44px] sm:min-w-0 text-destructive hover:text-destructive hover:bg-destructive/10"
+                          aria-label="Desistir"
+                        >
+                          <Undo2 className="h-4 w-4 sm:mr-1.5" />
+                          <span className="hidden sm:inline">Desistir</span>
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {/* Desktop: table */}
+              <div className="hidden md:block overflow-x-auto rounded-md border">
+                <table className="w-full min-w-[640px] text-left text-sm">
+                  <thead>
+                    <tr className="border-b bg-muted/50">
+                      <th className="px-4 py-3 font-medium text-foreground">Vaga</th>
+                      <th className="px-4 py-3 font-medium text-foreground">Empresa</th>
+                      <th className="px-4 py-3 font-medium text-foreground">Status</th>
+                      <th className="px-4 py-3 font-medium text-foreground">Tipo</th>
+                      <th className="px-4 py-3 font-medium text-foreground">Data</th>
+                      <th className="px-4 py-3 font-medium text-foreground text-right">Ações</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {applications.map((app) => (
+                      <tr
+                        key={app.id}
+                        className="border-b last:border-0 hover:bg-muted/30"
+                      >
+                        <td className="px-4 py-3">
+                          <Link
+                            href={`/student/applications/${app.id}`}
+                            className="font-medium text-primary hover:underline"
+                          >
+                            {app.jobOpening?.title ?? "—"}
+                          </Link>
+                        </td>
+                        <td className="px-4 py-3 text-muted-foreground">
+                          {companyName(app)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className="inline-flex rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground"
+                            title={STATUS_LABEL[app.status]}
+                          >
+                            {STATUS_LABEL[app.status]}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          {app.isAutoApply ? (
+                            <span className="inline-flex rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary" title="Candidatura feita automaticamente com base no seu perfil">
+                              Automática
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground text-xs">Manual</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-muted-foreground">
+                          {formatDate(app.createdAt)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap items-center justify-end gap-1">
+                            <Button variant="ghost" size="icon" asChild title="Ver detalhes">
+                              <Link href={`/student/applications/${app.id}`}>
+                                <Eye className="size-4" />
+                                <span className="sr-only">Ver detalhes</span>
+                              </Link>
+                            </Button>
+                            {canEditCoverLetter(app) && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => openEditCoverLetter(app)}
+                                title="Editar carta"
+                                aria-label="Editar carta de apresentação"
+                              >
+                                <Pencil className="size-4" />
+                              </Button>
+                            )}
+                            {canWithdraw(app) && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => setConfirmWithdraw(app)}
+                                title="Desistir"
+                                aria-label="Desistir da candidatura"
+                                className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                              >
+                                <Undo2 className="size-4" />
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>
@@ -330,33 +544,32 @@ export default function StudentApplicationsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Dialog: Excluir */}
-      <Dialog open={!!confirmDelete} onOpenChange={() => setConfirmDelete(null)}>
+      {/* Dialog: Desistir da candidatura */}
+      <Dialog open={!!confirmWithdraw} onOpenChange={() => setConfirmWithdraw(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Excluir candidatura</DialogTitle>
+            <DialogTitle>Desistir da candidatura</DialogTitle>
             <DialogDescription>
-              Tem certeza que deseja excluir esta candidatura para &quot;
-              {confirmDelete?.jobOpening?.title ?? "esta vaga"}&quot;? O registro
-              será removido do sistema.
+              Deseja desistir da candidatura para &quot;
+              {confirmWithdraw?.jobOpening?.title ?? "esta vaga"}&quot;?
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button
               variant="outline"
-              onClick={() => setConfirmDelete(null)}
-              disabled={deleteMutation.isPending}
+              onClick={() => setConfirmWithdraw(null)}
+              disabled={withdrawMutation.isPending}
             >
               Cancelar
             </Button>
             <Button
               variant="destructive"
               onClick={() =>
-                confirmDelete && deleteMutation.mutate(confirmDelete.id)
+                confirmWithdraw && withdrawMutation.mutate(confirmWithdraw.id)
               }
-              disabled={deleteMutation.isPending}
+              disabled={withdrawMutation.isPending}
             >
-              {deleteMutation.isPending ? "Excluindo…" : "Excluir"}
+              {withdrawMutation.isPending ? "Desistindo…" : "Desistir"}
             </Button>
           </DialogFooter>
         </DialogContent>

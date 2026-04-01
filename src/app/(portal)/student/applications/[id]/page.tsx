@@ -1,6 +1,6 @@
 "use client";
 
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import Link from "next/link";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -32,9 +32,9 @@ import {
   Briefcase,
   Calendar,
   FileText,
+  Info,
   MessageSquare,
   Undo2,
-  Trash2,
   ExternalLink,
   Pencil,
   MapPin,
@@ -56,10 +56,6 @@ const STATUS_LABEL: Record<JobApplicationStatusValue, string> = {
 const CAN_WITHDRAW_STATUSES: JobApplicationStatusValue[] = [
   JOB_APPLICATION_STATUS.APPLIED,
   JOB_APPLICATION_STATUS.REVIEWING,
-];
-
-const CANNOT_DELETE_STATUSES: JobApplicationStatusValue[] = [
-  JOB_APPLICATION_STATUS.HIRED,
 ];
 
 const CAN_EDIT_COVER_LETTER_STATUSES: JobApplicationStatusValue[] = [
@@ -109,12 +105,10 @@ function jobSalary(job: JobApplicationRecord["jobOpening"]): string {
 
 export default function StudentApplicationDetailPage() {
   const params = useParams();
-  const router = useRouter();
   const queryClient = useQueryClient();
   const id = params?.id as string;
 
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [editCoverLetterOpen, setEditCoverLetterOpen] = useState(false);
   const [editCoverLetterValue, setEditCoverLetterValue] = useState("");
   const [editCoverLetterError, setEditCoverLetterError] = useState<string | null>(null);
@@ -135,19 +129,6 @@ export default function StudentApplicationDetailPage() {
       queryClient.invalidateQueries({ queryKey: ["job-applications"] });
       setConfirmWithdraw(false);
       toast.success("Candidatura desistida com sucesso.");
-    },
-    onError: (err) => {
-      toast.error(getApiErrorMessage(err));
-    },
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: () => jobApplicationService.delete(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["job-applications"] });
-      setConfirmDelete(false);
-      toast.success("Candidatura excluída.");
-      router.push("/student/applications");
     },
     onError: (err) => {
       toast.error(getApiErrorMessage(err));
@@ -198,8 +179,6 @@ export default function StudentApplicationDetailPage() {
 
   const canWithdraw =
     application && CAN_WITHDRAW_STATUSES.includes(application.status);
-  const canDelete =
-    application && !CANNOT_DELETE_STATUSES.includes(application.status);
   const canEditCoverLetter =
     application && CAN_EDIT_COVER_LETTER_STATUSES.includes(application.status);
   const jobId = application?.jobId ?? application?.jobOpening?.id;
@@ -213,7 +192,7 @@ export default function StudentApplicationDetailPage() {
 
   if (isLoading) {
     return (
-      <div className="space-y-6">
+      <div className="mx-auto w-full max-w-3xl px-3 sm:px-4 space-y-4 sm:space-y-6">
         <Skeleton className="h-8 w-48" />
         <Skeleton className="h-4 w-64" />
         <Card>
@@ -233,7 +212,7 @@ export default function StudentApplicationDetailPage() {
 
   if (error || !application) {
     return (
-      <div className="space-y-6">
+      <div className="mx-auto w-full max-w-3xl px-3 sm:px-4 space-y-4 sm:space-y-6">
         <Link href="/student/applications">
           <Button variant="ghost" size="sm" className="gap-2">
             <ArrowLeft className="size-4" />
@@ -250,7 +229,7 @@ export default function StudentApplicationDetailPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto w-full max-w-3xl px-3 sm:px-4 space-y-4 sm:space-y-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <Link href="/student/applications">
           <Button variant="ghost" size="sm" className="gap-2">
@@ -284,23 +263,11 @@ export default function StudentApplicationDetailPage() {
               variant="outline"
               size="sm"
               onClick={() => setConfirmWithdraw(true)}
-              className="gap-2"
+              className="gap-2 text-destructive hover:text-destructive hover:bg-destructive/10"
               disabled={withdrawMutation.isPending}
             >
               <Undo2 className="size-4" />
               Desistir da candidatura
-            </Button>
-          )}
-          {canDelete && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setConfirmDelete(true)}
-              className="gap-2 text-destructive hover:text-destructive"
-              disabled={deleteMutation.isPending}
-            >
-              <Trash2 className="size-4" />
-              Excluir candidatura
             </Button>
           )}
         </div>
@@ -317,13 +284,28 @@ export default function StudentApplicationDetailPage() {
                 {companyName(application)}
               </p>
             </div>
-            <span
-              className="inline-flex rounded-full bg-muted px-3 py-1 text-sm font-medium text-muted-foreground"
-              title={STATUS_LABEL[application.status]}
-            >
-              {STATUS_LABEL[application.status]}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {application.isAutoApply && (
+                <span
+                  className="inline-flex rounded-full bg-primary/15 px-3 py-1 text-xs font-medium text-primary"
+                  title="Esta candidatura foi criada automaticamente com base no seu perfil"
+                >
+                  Candidatura automática
+                </span>
+              )}
+              <span
+                className="inline-flex rounded-full bg-muted px-3 py-1 text-sm font-medium text-muted-foreground"
+                title={STATUS_LABEL[application.status]}
+              >
+                {STATUS_LABEL[application.status]}
+              </span>
+            </div>
           </div>
+          {application.isAutoApply && (
+            <p className="text-sm text-muted-foreground mt-2">
+              Esta candidatura foi feita automaticamente pelo sistema com base no seu perfil e no match com a vaga. Você pode editar a carta de apresentação ou desistir da candidatura conforme as regras da vaga.
+            </p>
+          )}
         </CardHeader>
         <CardContent className="space-y-6">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -442,15 +424,40 @@ export default function StudentApplicationDetailPage() {
             </div>
           )}
 
-          {application.feedback && (
+          {((application.feedbacks && application.feedbacks.length > 0) ||
+            application.feedback) && (
             <div>
-              <h3 className="mb-2 flex items-center gap-2 text-sm font-medium text-foreground">
+              <h3 className="mb-3 flex items-center gap-2 text-sm font-medium text-foreground">
                 <MessageSquare className="size-4" />
-                Feedback da empresa
+                Feedbacks da empresa
               </h3>
-              <p className="whitespace-pre-wrap rounded-md border bg-muted/30 p-4 text-sm text-muted-foreground">
-                {application.feedback}
-              </p>
+              <div className="space-y-4">
+                {application.feedbacks && application.feedbacks.length > 0 ? (
+                  application.feedbacks.map((fb) => (
+                    <div
+                      key={fb.id}
+                      className="rounded-md border bg-muted/30 p-4"
+                    >
+                      <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        <span
+                          className="inline-flex rounded-full bg-muted px-2 py-0.5 font-medium"
+                          title={STATUS_LABEL[fb.status]}
+                        >
+                          {STATUS_LABEL[fb.status]}
+                        </span>
+                        <span>{formatDate(fb.createdAt)}</span>
+                      </div>
+                      <p className="whitespace-pre-wrap text-sm text-foreground">
+                        {fb.feedback}
+                      </p>
+                    </div>
+                  ))
+                ) : (
+                  <p className="whitespace-pre-wrap rounded-md border bg-muted/30 p-4 text-sm text-muted-foreground">
+                    {application.feedback}
+                  </p>
+                )}
+              </div>
             </div>
           )}
         </CardContent>
@@ -478,34 +485,6 @@ export default function StudentApplicationDetailPage() {
               disabled={withdrawMutation.isPending}
             >
               {withdrawMutation.isPending ? "Desistindo…" : "Desistir"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Excluir candidatura</DialogTitle>
-            <DialogDescription>
-              Tem certeza que deseja excluir esta candidatura? O registro será
-              removido do sistema.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setConfirmDelete(false)}
-              disabled={deleteMutation.isPending}
-            >
-              Cancelar
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => deleteMutation.mutate()}
-              disabled={deleteMutation.isPending}
-            >
-              {deleteMutation.isPending ? "Excluindo…" : "Excluir"}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -174,8 +174,6 @@ export function ResumePreferencesSection({
 
   function onSubmit(values: PreferencesFormValues) {
     onSave({
-      enrollmentNumber: student.enrollmentNumber,
-      fullName: student.fullName,
       salaryExpectationMin:
         values.salaryExpectationMin !== undefined && values.salaryExpectationMin !== ""
           ? Number(values.salaryExpectationMin)
@@ -186,7 +184,7 @@ export function ResumePreferencesSection({
       availabilityToStart: values.availabilityToStart ?? null,
       isAutoApplyEnabled: values.isAutoApplyEnabled ?? null,
       targetRoles: targetRoles.length ? targetRoles : undefined,
-    });
+    } as UpdateStudentPayload);
   }
 
   return (

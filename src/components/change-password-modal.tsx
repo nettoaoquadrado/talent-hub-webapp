@@ -87,8 +87,12 @@ export function ChangePasswordModal({ open, onOpenChange }: ChangePasswordModalP
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent showCloseButton className="sm:max-w-md">
-        <DialogHeader>
+      <DialogContent
+        showCloseButton
+        className="sm:max-w-md"
+        style={{ ["--dialog-content-max-w" as string]: "28rem" }}
+      >
+        <DialogHeader className="pb-1">
           <DialogTitle>Alterar senha</DialogTitle>
           <DialogDescription>
             Informe a senha atual e a nova senha. A nova senha deve ter no mínimo 6 caracteres.
@@ -97,49 +101,50 @@ export function ChangePasswordModal({ open, onOpenChange }: ChangePasswordModalP
         <Form {...form}>
           <form
             onSubmit={form.handleSubmit(onSubmit)}
-            className="flex flex-col"
-            style={{ gap: "1.25rem" }}
+            className="flex flex-col gap-4"
           >
-            <FormField
-              control={form.control}
-              name="oldPassword"
-              render={({ field }) => (
-                <FormItem style={{ gap: "0.5rem" }}>
-                  <FormLabel>Senha atual</FormLabel>
-                  <FormControl>
-                    <Input type="password" autoComplete="current-password" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="newPassword"
-              render={({ field }) => (
-                <FormItem style={{ gap: "0.5rem" }}>
-                  <FormLabel>Nova senha</FormLabel>
-                  <FormControl>
-                    <Input type="password" autoComplete="new-password" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="confirmPassword"
-              render={({ field }) => (
-                <FormItem style={{ gap: "0.5rem" }}>
-                  <FormLabel>Confirmar nova senha</FormLabel>
-                  <FormControl>
-                    <Input type="password" autoComplete="new-password" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <DialogFooter style={{ paddingTop: "1.25rem" }}>
+            <div className="flex flex-col gap-4 px-6">
+              <FormField
+                control={form.control}
+                name="oldPassword"
+                render={({ field }) => (
+                  <FormItem className="gap-2">
+                    <FormLabel>Senha atual</FormLabel>
+                    <FormControl>
+                      <Input type="password" autoComplete="current-password" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="newPassword"
+                render={({ field }) => (
+                  <FormItem className="gap-2">
+                    <FormLabel>Nova senha</FormLabel>
+                    <FormControl>
+                      <Input type="password" autoComplete="new-password" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="confirmPassword"
+                render={({ field }) => (
+                  <FormItem className="gap-2">
+                    <FormLabel>Confirmar nova senha</FormLabel>
+                    <FormControl>
+                      <Input type="password" autoComplete="new-password" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
+            <DialogFooter className="pt-4">
               <Button
                 type="button"
                 variant="outline"

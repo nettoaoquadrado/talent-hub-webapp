@@ -8,19 +8,13 @@ import {
   type CompanyRecord,
   type FindManyCompaniesParams,
 } from "@/services/company-service";
-import { COMPANY_SIZE_OPTIONS } from "@/lib/student-form-options";
-import { Card, CardContent, CardHeader, CardTitle, CardAction } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { COMPANY_SIZE_OPTIONS, UF_OPTIONS } from "@/lib/student-form-options";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
-import { Search, Building2, MapPin, Briefcase, ChevronDown } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { FilterSection } from "@/components/listing/filter-section";
+import { Building2, MapPin, Briefcase } from "lucide-react";
 
 const defaultParams: FindManyCompaniesParams = {
   limit: 20,
@@ -42,6 +36,8 @@ export default function StudentCompaniesPage() {
     tradeName: "",
     sector: "",
     size: "",
+    locationCity: "",
+    locationState: "",
   });
   const [filtersOpen, setFiltersOpen] = useState(true);
 
@@ -51,8 +47,21 @@ export default function StudentCompaniesPage() {
       tradeName: filterForm.tradeName.trim() || undefined,
       sector: filterForm.sector.trim() || undefined,
       size: filterForm.size || undefined,
+      locationCity: filterForm.locationCity.trim() || undefined,
+      locationState: filterForm.locationState.trim() || undefined,
     });
   }, [filterForm]);
+
+  const clearFilters = useCallback(() => {
+    setFilterForm({
+      tradeName: "",
+      sector: "",
+      size: "",
+      locationCity: "",
+      locationState: "",
+    });
+    setParams(defaultParams);
+  }, []);
 
   const { data, isLoading } = useQuery({
     queryKey: ["companies", "list", params],
@@ -60,80 +69,93 @@ export default function StudentCompaniesPage() {
   });
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-foreground">Empresas</h1>
-        <p className="text-muted-foreground">
+    <div className="mx-auto w-full max-w-6xl px-3 sm:px-4 space-y-4 sm:space-y-6">
+      <div className="min-w-0">
+        <h1 className="text-xl sm:text-2xl font-bold text-foreground">Empresas</h1>
+        <p className="text-sm text-muted-foreground mt-0.5">
           Consulte empresas parceiras e veja detalhes para encontrar oportunidades.
         </p>
       </div>
 
-      <Card>
-        <Collapsible open={filtersOpen} onOpenChange={setFiltersOpen}>
-          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-4 border-b">
-            <CollapsibleTrigger asChild>
-              <button
-                type="button"
-                className="flex items-center gap-2 text-left outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background rounded-md -ml-1 pl-1"
-              >
-                <ChevronDown
-                  className={cn("h-4 w-4 shrink-0 transition-transform", filtersOpen && "rotate-180")}
-                />
-                <CardTitle className="text-lg">Filtros</CardTitle>
-              </button>
-            </CollapsibleTrigger>
-            <CardAction className="col-start-2 row-span-2 row-start-1 self-center">
-              <Button onClick={applyFilters} className="gap-2">
-                <Search className="h-4 w-4" />
-                Buscar
-              </Button>
-            </CardAction>
-          </CardHeader>
-          <CollapsibleContent>
-            <CardContent className="space-y-4 pt-6">
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <div className="space-y-2">
-                  <Label>Nome fantasia</Label>
-                  <Input
-                    placeholder="Ex.: Tech Solutions"
-                    value={filterForm.tradeName}
-                    onChange={(e) =>
-                      setFilterForm((prev) => ({ ...prev, tradeName: e.target.value }))
-                    }
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>Setor</Label>
-                  <Input
-                    placeholder="Ex.: Tecnologia"
-                    value={filterForm.sector}
-                    onChange={(e) =>
-                      setFilterForm((prev) => ({ ...prev, sector: e.target.value }))
-                    }
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>Porte</Label>
-                  <select
-                    value={filterForm.size}
-                    onChange={(e) =>
-                      setFilterForm((prev) => ({ ...prev, size: e.target.value }))
-                    }
-                    className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs"
-                  >
-                    <option value="">Todos</option>
-                    {COMPANY_SIZE_OPTIONS.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            </CardContent>
-          </CollapsibleContent>
-        </Collapsible>
-      </Card>
+      <FilterSection
+        formId="companies-filter-form"
+        open={filtersOpen}
+        onOpenChange={setFiltersOpen}
+        onApply={applyFilters}
+        onClear={clearFilters}
+      >
+        <div className="space-y-2">
+          <Label htmlFor="filter-tradeName">Nome fantasia</Label>
+          <Input
+            id="filter-tradeName"
+            placeholder="Ex.: Tech Solutions"
+            value={filterForm.tradeName}
+            onChange={(e) =>
+              setFilterForm((prev) => ({ ...prev, tradeName: e.target.value }))
+            }
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="filter-sector">Setor</Label>
+          <Input
+            id="filter-sector"
+            placeholder="Ex.: Tecnologia"
+            value={filterForm.sector}
+            onChange={(e) =>
+              setFilterForm((prev) => ({ ...prev, sector: e.target.value }))
+            }
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="filter-size">Porte</Label>
+          <select
+            id="filter-size"
+            value={filterForm.size}
+            onChange={(e) =>
+              setFilterForm((prev) => ({ ...prev, size: e.target.value }))
+            }
+            className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+            aria-label="Porte da empresa"
+          >
+            <option value="">Todos</option>
+            {COMPANY_SIZE_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="filter-locationCity">Cidade</Label>
+          <Input
+            id="filter-locationCity"
+            placeholder="Ex.: São Paulo"
+            value={filterForm.locationCity}
+            onChange={(e) =>
+              setFilterForm((prev) => ({ ...prev, locationCity: e.target.value }))
+            }
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="filter-locationState">Estado (UF)</Label>
+          <select
+            id="filter-locationState"
+            value={filterForm.locationState}
+            onChange={(e) =>
+              setFilterForm((prev) => ({ ...prev, locationState: e.target.value }))
+            }
+            className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+            aria-label="Estado (UF)"
+          >
+            <option value="">Todos</option>
+            {UF_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </FilterSection>
 
       {isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -158,7 +180,7 @@ export default function StudentCompaniesPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
           {data.records.map((company) => (
             <Link key={company.id} href={`/student/companies/${company.id}`}>
               <Card className="h-full transition-colors hover:bg-muted/50">

@@ -56,7 +56,13 @@ export function StudentLayoutClient({
 
   const { data: student } = useQuery({
     queryKey: ["student", "layout", userId],
-    queryFn: () => studentService.findByUserId(userId!),
+    queryFn: () => studentService.findMe(),
+    enabled: !!userId,
+  });
+
+  const { data: profilePercentage } = useQuery({
+    queryKey: ["student", "profile-completation-percentage"],
+    queryFn: () => studentService.getProfileCompletationPercentage(),
     enabled: !!userId,
   });
 
@@ -112,7 +118,26 @@ export function StudentLayoutClient({
             <span className="font-semibold text-foreground">Talent Hub</span>
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 flex-1 min-w-0 justify-end">
+          {profilePercentage != null && (
+            <div
+              className="flex items-center gap-2 min-w-0 flex-1 max-w-[180px] sm:max-w-[220px]"
+              title={`Perfil ${Math.round(profilePercentage)}% completo`}
+            >
+              <span className="text-sm font-medium text-muted-foreground shrink-0">
+                Perfil
+              </span>
+              <div className="flex-1 min-w-0 h-2 rounded-full bg-muted overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-primary transition-all duration-300"
+                  style={{ width: `${Math.min(100, Math.max(0, profilePercentage))}%` }}
+                />
+              </div>
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium tabular-nums text-foreground">
+                {Math.round(profilePercentage)}%
+              </span>
+            </div>
+          )}
           {student?.fullName && (
             <span className="truncate max-w-[140px] sm:max-w-[200px] text-sm text-muted-foreground" title={student.fullName}>
               {student.fullName}

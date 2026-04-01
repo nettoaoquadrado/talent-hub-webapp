@@ -1,15 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useMutation } from "@tanstack/react-query";
-import { Building2, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+import { toast } from "sonner";
+import { Building2, ChevronLeft, ChevronRight, Loader2, Search } from "lucide-react";
 
 import { getApiErrorMessage } from "@/services/api";
+import { onlyDigits, formatCnpj, formatPhone } from "@/lib/formatters";
+import { formatZipcode, fetchAddressByCep } from "@/lib/viacep";
 import { companyService, type CreateCompanyPayload } from "@/services/company-service";
 import { Button } from "@/components/ui/button";
 import {
@@ -61,6 +64,7 @@ const WIZARD_STEPS = [
       "locationZipcode",
       "locationCity",
       "locationState",
+      "locationNeighborhood",
       "locationNumber",
       "locationComplement",
     ] as const,
@@ -82,11 +86,11 @@ const registerSchema = z
       .min(2, { message: "Informe o nome fantasia." }),
     cnpj: z
       .string()
-      .min(14, { message: "CNPJ deve ter 14 dígitos." })
+      .min(1, { message: "Informe o CNPJ." })
       .max(18)
       .refine(
         (v) => /^\d{14}$/.test(v.replace(/\D/g, "")),
-        { message: "CNPJ inválido. Use apenas números (14 dígitos)." }
+        { message: "CNPJ inválido. Informe 14 dígitos." }
       ),
     size: z.enum(
       ["startup", "small", "medium", "large", "government"],
@@ -95,23 +99,24 @@ const registerSchema = z
     contactEmail: z.string().email({ message: "Insira um e-mail de contato válido." }),
     contactPhone: z
       .string()
-      .min(10, { message: "Telefone deve ter 10 ou 11 dígitos." })
+      .min(1, { message: "Informe o telefone." })
       .refine(
         (v) => /^\d{10,11}$/.test(v.replace(/\D/g, "")),
-        { message: "Use apenas números (10 ou 11 dígitos)." }
+        { message: "Telefone deve ter 10 ou 11 dígitos." }
       ),
     locationZipcode: z
       .string()
-      .min(8, { message: "CEP deve ter 8 dígitos." })
+      .min(1, { message: "Informe o CEP." })
       .refine(
         (v) => /^\d{8}$/.test(v.replace(/\D/g, "")),
-        { message: "CEP inválido. Use apenas números (8 dígitos)." }
+        { message: "CEP inválido. Informe 8 dígitos." }
       ),
     locationAddress: z.string().min(2, { message: "Informe o endereço (rua, etc.)." }),
     locationCity: z.string().min(2, { message: "Informe a cidade." }),
     locationState: z
       .string()
       .length(2, { message: "UF deve ter 2 caracteres." }),
+    locationNeighborhood: z.string().min(2, { message: "Informe o bairro." }),
     locationNumber: z
       .string()
       .min(1, { message: "Informe o número." })
@@ -128,10 +133,6 @@ const registerSchema = z
 
 type RegisterFormValues = z.infer<typeof registerSchema>;
 
-function onlyDigits(value: string): string {
-  return value.replace(/\D/g, "");
-}
-
 const inputClassName = cn(
   "border-input h-9 w-full min-w-0 rounded-md border bg-transparent px-3 py-1 text-base shadow-xs outline-none md:text-sm",
   "focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]",
@@ -140,8 +141,10 @@ const inputClassName = cn(
 
 export default function CompanyRegisterPage() {
   const router = useRouter();
-  const [serverError, setServerError] = useState<string | null>(null);
   const [step, setStep] = useState(0);
+  const [addressFieldsUnlocked, setAddressFieldsUnlocked] = useState(false);
+  const [cepLoading, setCepLoading] = useState(false);
+  const addressStepSubmittedRef = useRef(false);
   const currentStepConfig = WIZARD_STEPS[step];
   const isFirstStep = step === 0;
   const isLastStep = step === WIZARD_STEPS.length - 1;
@@ -162,10 +165,23 @@ export default function CompanyRegisterPage() {
       locationZipcode: "",
       locationCity: "",
       locationState: "",
+      locationNeighborhood: "",
       locationNumber: "",
       locationComplement: "",
     },
   });
+
+  const addressFieldNames: (keyof RegisterFormValues)[] = [
+    "locationZipcode", "locationAddress", "locationCity", "locationState", "locationNeighborhood", "locationNumber", "locationComplement",
+  ];
+  useEffect(() => {
+    if (step !== 2) return;
+    const errs = form.formState.errors;
+    const hasAddressErrors = addressFieldNames.some((k) => k in errs);
+    if (hasAddressErrors && !addressStepSubmittedRef.current) {
+      form.clearErrors(addressFieldNames);
+    }
+  }, [step, form.formState.errors, form]);
 
   const mutation = useMutation({
     mutationFn: async (data: RegisterFormValues) => {
@@ -183,6 +199,7 @@ export default function CompanyRegisterPage() {
         locationAddress: data.locationAddress.trim(),
         locationCity: data.locationCity.trim(),
         locationState: data.locationState.trim().toUpperCase(),
+        locationNeighborhood: data.locationNeighborhood.trim(),
         locationZipcode: onlyDigits(data.locationZipcode),
         locationNumber: parseInt(data.locationNumber.trim(), 10),
         locationComplement: data.locationComplement?.trim() || null,
@@ -193,24 +210,64 @@ export default function CompanyRegisterPage() {
       router.push("/login/company?registered=1");
     },
     onError: (error: unknown) => {
-      setServerError(getApiErrorMessage(error));
+      toast.error(getApiErrorMessage(error));
     },
   });
 
+  async function handleFetchCep() {
+    const raw = form.getValues("locationZipcode");
+    const cep = raw.replace(/\D/g, "");
+    if (cep.length !== 8) {
+      toast.error("Informe um CEP com 8 dígitos para buscar.");
+      return;
+    }
+    setCepLoading(true);
+    try {
+      const addr = await fetchAddressByCep(raw);
+      if (addr) {
+        form.setValue("locationAddress", addr.street);
+        form.setValue("locationCity", addr.city);
+        form.setValue("locationState", addr.state.toUpperCase());
+        form.setValue("locationNeighborhood", addr.neighborhood);
+        setAddressFieldsUnlocked(true);
+        toast.success("Endereço preenchido. Confira e informe o número.");
+      } else {
+        toast.error("CEP não encontrado.");
+      }
+    } catch {
+      toast.error("Não foi possível buscar o CEP. Tente novamente.");
+    } finally {
+      setCepLoading(false);
+    }
+  }
+
   async function goNext() {
-    setServerError(null);
     const fields = currentStepConfig.fields as unknown as (keyof RegisterFormValues)[];
     const valid = await form.trigger(fields);
-    if (valid) setStep((s) => Math.min(s + 1, WIZARD_STEPS.length - 1));
+    if (!valid) return;
+    if (step === 0) {
+      const password = form.getValues("password");
+      const confirmPassword = form.getValues("confirmPassword");
+      if (password !== confirmPassword) {
+        form.setError("confirmPassword", { message: "As senhas não coincidem." });
+        return;
+      }
+    }
+    const nextStepIndex = Math.min(step + 1, WIZARD_STEPS.length - 1);
+    const nextFields = WIZARD_STEPS[nextStepIndex].fields as unknown as (keyof RegisterFormValues)[];
+    form.clearErrors(nextFields);
+    setStep(nextStepIndex);
   }
 
   function goBack() {
-    setServerError(null);
-    setStep((s) => Math.max(s - 1, 0));
+    setStep((s) => {
+      const next = Math.max(s - 1, 0);
+      if (s === 2) addressStepSubmittedRef.current = false;
+      return next;
+    });
   }
 
   function onSubmit(data: RegisterFormValues) {
-    setServerError(null);
     mutation.mutate(data);
   }
 
@@ -227,8 +284,8 @@ export default function CompanyRegisterPage() {
         <div className="absolute inset-0 bg-primary/20" aria-hidden />
       </div>
 
-      <div className="flex flex-1 flex-col items-center justify-center bg-background p-6 md:p-12 overflow-y-auto">
-        <Card className="w-full max-w-md border-border shadow-lg">
+      <div className="flex flex-1 flex-col items-center justify-center bg-background p-4 sm:p-6 md:p-12 overflow-y-auto min-w-0">
+        <Card className="w-full max-w-md border-border shadow-lg min-w-0">
           <CardHeader className="space-y-1 text-center">
             <div className="flex justify-center mb-4">
               <div className="p-3 bg-primary/10 rounded-full">
@@ -236,28 +293,9 @@ export default function CompanyRegisterPage() {
               </div>
             </div>
             <CardTitle className="text-2xl font-bold text-foreground">
-              Talent Hub — Cadastro de empresa
+              <p className="text-2xl font-bold text-foreground">Talent Hub</p>
+              <p className="text-sm text-muted-foreground">Cadastro de empresa</p>
             </CardTitle>
-            <CardDescription>
-              Etapa {step + 1} de {WIZARD_STEPS.length}: {currentStepConfig.title}
-            </CardDescription>
-            {/* Indicador de etapas */}
-            <div className="flex justify-center gap-2 pt-2">
-              {WIZARD_STEPS.map((s, i) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => setStep(i)}
-                  className={cn(
-                    "h-2 rounded-full transition-all",
-                    i === step
-                      ? "w-6 bg-primary"
-                      : "w-2 bg-muted-foreground/30 hover:bg-muted-foreground/50"
-                  )}
-                  aria-label={`Ir para etapa ${i + 1}: ${s.title}`}
-                />
-              ))}
-            </div>
           </CardHeader>
 
           <CardContent>
@@ -372,10 +410,11 @@ export default function CompanyRegisterPage() {
                           <FormLabel>CNPJ</FormLabel>
                           <FormControl>
                             <Input
-                              placeholder="Apenas números (14 dígitos)"
-                              {...field}
+                              placeholder="00.000.000/0001-00"
                               disabled={mutation.isPending}
                               maxLength={18}
+                              value={field.value ?? ""}
+                              onChange={(e) => field.onChange(formatCnpj(e.target.value))}
                             />
                           </FormControl>
                           <FormMessage />
@@ -436,9 +475,11 @@ export default function CompanyRegisterPage() {
                           <FormLabel>Telefone</FormLabel>
                           <FormControl>
                             <Input
-                              placeholder="Apenas números (10 ou 11 dígitos)"
-                              {...field}
+                              placeholder="(00) 0 0000-0000"
                               disabled={mutation.isPending}
+                              maxLength={16}
+                              value={field.value ?? ""}
+                              onChange={(e) => field.onChange(formatPhone(e.target.value))}
                             />
                           </FormControl>
                           <FormMessage />
@@ -453,6 +494,47 @@ export default function CompanyRegisterPage() {
                   <div className="space-y-4">
                     <FormField
                       control={form.control}
+                      name="locationZipcode"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>CEP</FormLabel>
+                          <div className="flex gap-2">
+                            <FormControl>
+                              <Input
+                                placeholder="00000-000"
+                                disabled={mutation.isPending}
+                                maxLength={9}
+                                value={field.value ?? ""}
+                                onChange={(e) => field.onChange(formatZipcode(e.target.value))}
+                              />
+                            </FormControl>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              disabled={mutation.isPending || cepLoading || (field.value ?? "").replace(/\D/g, "").length !== 8}
+                              onClick={handleFetchCep}
+                            >
+                              {cepLoading ? (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                              ) : (
+                                <>
+                                  <Search className="h-4 w-4 mr-1.5" />
+                                  Buscar
+                                </>
+                              )}
+                            </Button>
+                          </div>
+                          <FormMessage />
+                          {!addressFieldsUnlocked && (
+                            <p className="text-xs text-muted-foreground">
+                              Busque pelo CEP para preencher o endereço e liberar os demais campos.
+                            </p>
+                          )}
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
                       name="locationAddress"
                       render={({ field }) => (
                         <FormItem>
@@ -461,25 +543,7 @@ export default function CompanyRegisterPage() {
                             <Input
                               placeholder="Rua, avenida, etc."
                               {...field}
-                              disabled={mutation.isPending}
-                            />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                    <FormField
-                      control={form.control}
-                      name="locationZipcode"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>CEP</FormLabel>
-                          <FormControl>
-                            <Input
-                              placeholder="8 dígitos"
-                              {...field}
-                              disabled={mutation.isPending}
-                              maxLength={9}
+                              disabled={!addressFieldsUnlocked || mutation.isPending}
                             />
                           </FormControl>
                           <FormMessage />
@@ -497,7 +561,7 @@ export default function CompanyRegisterPage() {
                               <Input
                                 placeholder="Cidade"
                                 {...field}
-                                disabled={mutation.isPending}
+                                disabled={!addressFieldsUnlocked || mutation.isPending}
                               />
                             </FormControl>
                             <FormMessage />
@@ -514,7 +578,7 @@ export default function CompanyRegisterPage() {
                               <Input
                                 placeholder="UF"
                                 {...field}
-                                disabled={mutation.isPending}
+                                disabled={!addressFieldsUnlocked || mutation.isPending}
                                 maxLength={2}
                                 className="uppercase"
                               />
@@ -526,6 +590,23 @@ export default function CompanyRegisterPage() {
                     </div>
                     <FormField
                       control={form.control}
+                      name="locationNeighborhood"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Bairro</FormLabel>
+                          <FormControl>
+                            <Input
+                              placeholder="Bairro"
+                              {...field}
+                              disabled={!addressFieldsUnlocked || mutation.isPending}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
                       name="locationNumber"
                       render={({ field }) => (
                         <FormItem>
@@ -534,7 +615,7 @@ export default function CompanyRegisterPage() {
                             <Input
                               placeholder="Número"
                               {...field}
-                              disabled={mutation.isPending}
+                              disabled={!addressFieldsUnlocked || mutation.isPending}
                             />
                           </FormControl>
                           <FormMessage />
@@ -551,19 +632,13 @@ export default function CompanyRegisterPage() {
                             <Input
                               placeholder="Sala, andar, etc."
                               {...field}
-                              disabled={mutation.isPending}
+                              disabled={!addressFieldsUnlocked || mutation.isPending}
                             />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
                       )}
                     />
-                  </div>
-                )}
-
-                {serverError && (
-                  <div className="p-3 text-sm text-destructive bg-destructive/10 border border-destructive/30 rounded-md">
-                    {serverError}
                   </div>
                 )}
 
@@ -595,6 +670,9 @@ export default function CompanyRegisterPage() {
                       type="submit"
                       disabled={mutation.isPending}
                       className="flex-1"
+                      onClick={() => {
+                        if (step === 2) addressStepSubmittedRef.current = true;
+                      }}
                     >
                       {mutation.isPending ? (
                         <>

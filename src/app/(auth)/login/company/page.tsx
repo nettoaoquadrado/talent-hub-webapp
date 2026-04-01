@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useMutation } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { Building2, Loader2 } from "lucide-react";
 
 import { setAccessToken } from "@/lib/auth-store";
@@ -42,7 +42,6 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 
 export default function CompanyLoginPage() {
   const router = useRouter();
-  const [serverError, setServerError] = useState<string | null>(null);
 
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -61,24 +60,20 @@ export default function CompanyLoginPage() {
         setAccessToken(data.accessToken);
         router.push("/company/dashboard");
       } else {
-        setServerError(
-          "Acesso permitido apenas para empresas. Use o portal correto."
-        );
+        toast.error("Acesso permitido apenas para empresas. Use o portal correto.");
       }
     },
     onError: (error: unknown) => {
-      setServerError(getApiErrorMessage(error));
+      toast.error(getApiErrorMessage(error));
     },
   });
 
   function onSubmit(data: LoginFormValues) {
-    setServerError(null);
     mutation.mutate(data);
   }
 
   return (
     <div className="flex h-screen min-h-0">
-      {/* Lado esquerdo: imagem */}
       <div
         className="hidden md:block md:w-1/2 relative bg-secondary shrink-0"
         style={{
@@ -90,17 +85,17 @@ export default function CompanyLoginPage() {
         <div className="absolute inset-0 bg-primary/20" aria-hidden />
       </div>
 
-      {/* Lado direito: área de login */}
-      <div className="flex flex-1 flex-col items-center justify-center bg-background p-6 md:p-12">
-        <Card className="w-full max-w-md border-border shadow-lg">
+      <div className="flex flex-1 flex-col items-center justify-center bg-background p-4 sm:p-6 md:p-12 min-w-0 overflow-auto">
+        <Card className="w-full max-w-md border-border shadow-lg min-w-0">
           <CardHeader className="space-y-1 text-center">
             <div className="flex justify-center mb-4">
-              <div className="p-3 bg-primary/10 rounded-full">
-                <Building2 className="h-8 w-8 text-primary" />
+              <div className="p-3 bg-primary/10 rounded-full shrink-0">
+                <Building2 className="h-7 w-7 sm:h-8 sm:w-8 text-primary" />
               </div>
             </div>
-            <CardTitle className="text-2xl font-bold text-foreground">
-              Talent Hub — Empresa
+            <CardTitle className="text-xl sm:text-2xl font-bold text-foreground">
+              <p className="text-xl sm:text-2xl font-bold text-foreground">Talent Hub</p>
+              <p className="text-sm text-muted-foreground">Área da Empresa</p>
             </CardTitle>
             <CardDescription>
               Entre com as credenciais da sua empresa
@@ -147,15 +142,9 @@ export default function CompanyLoginPage() {
                   )}
                 />
 
-                {serverError && (
-                  <div className="p-3 text-sm text-destructive bg-destructive/10 border border-destructive/30 rounded-md">
-                    {serverError}
-                  </div>
-                )}
-
                 <Button
                   type="submit"
-                  className="w-full"
+                  className="w-full min-h-[44px]"
                   disabled={mutation.isPending}
                 >
                   {mutation.isPending ? (

@@ -37,6 +37,8 @@ export const EDUCATION_LEVEL_OPTIONS = [
 ];
 
 export const DEGREE_TYPE_OPTIONS = [
+  { value: "ensino_fundamental", label: "Ensino fundamental" },
+  { value: "ensino_medio", label: "Ensino médio" },
   { value: "bachelor", label: "Bacharelado" },
   { value: "licentiate", label: "Licenciatura" },
   { value: "technologist", label: "Tecnólogo" },
@@ -132,6 +134,16 @@ export const CONTRACT_TYPE_OPTIONS = [
   { value: "temporary", label: "Temporário" },
 ];
 
+export const SENIORITY_OPTIONS = [
+  { value: "intern", label: "Estagiário" },
+  { value: "trainee", label: "Trainee" },
+  { value: "junior", label: "Júnior" },
+  { value: "mid", label: "Pleno" },
+  { value: "senior", label: "Sênior" },
+  { value: "lead", label: "Lead" },
+  { value: "specialist", label: "Especialista" },
+];
+
 /** Status de vaga para filtros. */
 export const JOB_OPENING_STATUS_OPTIONS = [
   { value: "open", label: "Aberta" },
@@ -167,4 +179,35 @@ export const BENEFIT_OPTIONS = [
   { value: "profit_sharing", label: "PLR / Bônus" },
   { value: "education_allowance", label: "Auxílio Educação" },
   { value: "childcare_assistance", label: "Auxílio Creche" },
+];
+
+/** Unidades federativas do Brasil (UF) para selects de estado. */
+export const UF_OPTIONS = [
+  { value: "AC", label: "Acre" },
+  { value: "AL", label: "Alagoas" },
+  { value: "AP", label: "Amapá" },
+  { value: "AM", label: "Amazonas" },
+  { value: "BA", label: "Bahia" },
+  { value: "CE", label: "Ceará" },
+  { value: "DF", label: "Distrito Federal" },
+  { value: "ES", label: "Espírito Santo" },
+  { value: "GO", label: "Goiás" },
+  { value: "MA", label: "Maranhão" },
+  { value: "MT", label: "Mato Grosso" },
+  { value: "MS", label: "Mato Grosso do Sul" },
+  { value: "MG", label: "Minas Gerais" },
+  { value: "PA", label: "Pará" },
+  { value: "PB", label: "Paraíba" },
+  { value: "PR", label: "Paraná" },
+  { value: "PE", label: "Pernambuco" },
+  { value: "PI", label: "Piauí" },
+  { value: "RJ", label: "Rio de Janeiro" },
+  { value: "RN", label: "Rio Grande do Norte" },
+  { value: "RS", label: "Rio Grande do Sul" },
+  { value: "RO", label: "Rondônia" },
+  { value: "RR", label: "Roraima" },
+  { value: "SC", label: "Santa Catarina" },
+  { value: "SP", label: "São Paulo" },
+  { value: "SE", label: "Sergipe" },
+  { value: "TO", label: "Tocantins" },
 ];

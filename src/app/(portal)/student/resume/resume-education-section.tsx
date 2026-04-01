@@ -32,7 +32,12 @@ import {
   DEGREE_TYPE_OPTIONS,
   EDUCATION_STATUS_OPTIONS,
 } from "@/lib/student-form-options";
+import { formatDate } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
+
+function getLabel(value: string, options: { value: string; label: string }[]) {
+  return options.find((o) => o.value === value)?.label ?? value;
+}
 
 function Select({
   value,
@@ -132,7 +137,7 @@ export function ResumeEducationSection({
 
   function remove(index: number) {
     const next = educations.filter((_, i) => i !== index);
-    onSave({ educations: next });
+    onSave({ educations: next } as UpdateStudentPayload);
   }
 
   async function onSubmit(values: EducationFormValues) {
@@ -153,11 +158,10 @@ export function ResumeEducationSection({
       next = [...educations, newEd];
     }
     try {
-      await onSave({ educations: next });
+      await onSave({ educations: next } as UpdateStudentPayload);
       setModalOpen(false);
       form.reset(emptyForm);
     } catch {
-      // Erro exibido via toast no page
     }
   }
 
@@ -172,7 +176,7 @@ export function ResumeEducationSection({
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           {educations.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm text-muted-foreground"> 
               Nenhuma formação cadastrada. Clique em Adicionar para incluir.
             </p>
           ) : (
@@ -186,8 +190,10 @@ export function ResumeEducationSection({
                     <p className="font-medium">{ed.fieldOfStudy}</p>
                     <p className="text-sm text-muted-foreground">{ed.institution}</p>
                     <p className="text-xs text-muted-foreground">
-                      {ed.degree} • {ed.status} • {String(ed.startDate).slice(0, 10)}
-                      {ed.endDate ? ` – ${String(ed.endDate).slice(0, 10)}` : ""}
+                      {getLabel(ed.degree, DEGREE_TYPE_OPTIONS)} •{" "}
+                      {getLabel(ed.status, EDUCATION_STATUS_OPTIONS)} •{" "}
+                      {formatDate(ed.startDate)}
+                      {ed.endDate ? ` – ${formatDate(ed.endDate)}` : ""}
                     </p>
                   </div>
                   <div className="flex gap-1">
@@ -221,7 +227,7 @@ export function ResumeEducationSection({
         </CardContent>
       </Card>
 
-      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+      <Dialog open={modalOpen} onOpenChange={setModalOpen} modal={false}>
         <DialogContent className="sm:max-w-md p-0" showCloseButton>
           <DialogHeader>
             <DialogTitle>

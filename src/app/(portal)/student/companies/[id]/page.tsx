@@ -55,10 +55,9 @@ function formatDate(dateStr: string) {
 }
 
 function locationText(job: JobOpeningRecord): string {
-  const loc = job.location;
+  const loc = job.addressCity;
   if (!loc) return "—";
-  if (loc.remote) return "Remoto";
-  const parts = [loc.city, loc.state].filter(Boolean);
+  const parts = [loc, job.addressState].filter(Boolean);
   return parts.length ? parts.join(", ") : "—";
 }
 
@@ -96,7 +95,7 @@ export default function StudentCompanyDetailPage() {
 
   if (isLoading) {
     return (
-      <div className="space-y-6">
+      <div className="mx-auto w-full max-w-3xl px-3 sm:px-4 space-y-4 sm:space-y-6">
         <Skeleton className="h-8 w-48" />
         <Skeleton className="h-4 w-64" />
         <Card>
@@ -116,7 +115,7 @@ export default function StudentCompanyDetailPage() {
 
   if (error || !company) {
     return (
-      <div className="space-y-6">
+      <div className="mx-auto w-full max-w-3xl px-3 sm:px-4 space-y-4 sm:space-y-6">
         <Link href="/student/companies">
           <Button variant="ghost" size="sm" className="gap-2">
             <ArrowLeft className="h-4 w-4" />
@@ -133,7 +132,7 @@ export default function StudentCompanyDetailPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto w-full max-w-3xl px-3 sm:px-4 space-y-4 sm:space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <Link href="/student/companies">
           <Button variant="ghost" size="sm" className="gap-2">
@@ -143,20 +142,31 @@ export default function StudentCompanyDetailPage() {
         </Link>
       </div>
 
+      {company.bannerUrl && (
+        <div className="relative -mx-4 overflow-hidden rounded-lg bg-muted sm:mx-0 sm:rounded-xl">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={company.bannerUrl}
+            alt=""
+            className="h-40 w-full object-cover sm:h-48"
+          />
+        </div>
+      )}
+
       <div className="space-y-4">
         <div className="flex items-start gap-4">
-          <div className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted">
+          <div className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border bg-muted shadow-sm">
             {company.logoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={company.logoUrl}
-                alt=""
-                width={64}
-                height={64}
-                className="h-16 w-16 object-cover"
+                alt={`Logo ${company.tradeName}`}
+                width={80}
+                height={80}
+                className="h-20 w-20 object-cover"
               />
             ) : (
-              <Building2 className="h-8 w-8 text-muted-foreground" />
+              <Building2 className="h-10 w-10 text-muted-foreground" />
             )}
           </div>
           <div className="min-w-0 flex-1">

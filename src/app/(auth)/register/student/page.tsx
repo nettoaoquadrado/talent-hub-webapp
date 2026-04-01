@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useMutation } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { GraduationCap, Loader2 } from "lucide-react";
 
 import { getApiErrorMessage } from "@/services/api";
@@ -40,6 +40,7 @@ const registerSchema = z
     fullName: z
       .string()
       .min(2, { message: "O nome deve ter no mínimo 2 caracteres." }),
+    birthDate: z.string().min(1, { message: "Informe a data de nascimento." }),
     enrollmentNumber: z
       .string()
       .min(1, { message: "Informe o número de matrícula." }),
@@ -53,7 +54,6 @@ type RegisterFormValues = z.infer<typeof registerSchema>;
 
 export default function StudentRegisterPage() {
   const router = useRouter();
-  const [serverError, setServerError] = useState<string | null>(null);
 
   const form = useForm<RegisterFormValues>({
     resolver: zodResolver(registerSchema),
@@ -74,6 +74,7 @@ export default function StudentRegisterPage() {
           password: data.password,
         },
         fullName: data.fullName,
+        birthDate: data.birthDate,
         enrollmentNumber: data.enrollmentNumber,
       });
     },
@@ -81,12 +82,11 @@ export default function StudentRegisterPage() {
       router.push("/login/student?registered=1");
     },
     onError: (error: unknown) => {
-      setServerError(getApiErrorMessage(error));
+      toast.error(getApiErrorMessage(error));
     },
   });
 
   function onSubmit(data: RegisterFormValues) {
-    setServerError(null);
     mutation.mutate(data);
   }
 
@@ -103,8 +103,8 @@ export default function StudentRegisterPage() {
         <div className="absolute inset-0 bg-primary/20" aria-hidden />
       </div>
 
-      <div className="flex flex-1 flex-col items-center justify-center bg-background p-6 md:p-12 overflow-y-auto">
-        <Card className="w-full max-w-md border-border shadow-lg">
+      <div className="flex flex-1 flex-col items-center justify-center bg-background p-4 sm:p-6 md:p-12 overflow-y-auto min-w-0">
+        <Card className="w-full max-w-md border-border shadow-lg min-w-0">
           <CardHeader className="space-y-1 text-center">
             <div className="flex justify-center mb-4">
               <div className="p-3 bg-primary/10 rounded-full">
@@ -112,11 +112,9 @@ export default function StudentRegisterPage() {
               </div>
             </div>
             <CardTitle className="text-2xl font-bold text-foreground">
-              Talent Hub
+              <p className="text-2xl font-bold text-foreground">Talent Hub</p>
+              <p className="text-sm text-muted-foreground">Cadastro de estudante</p>
             </CardTitle>
-            <CardDescription>
-              Crie sua conta como estudante
-            </CardDescription>
           </CardHeader>
 
           <CardContent>
@@ -139,7 +137,19 @@ export default function StudentRegisterPage() {
                     </FormItem>
                   )}
                 />
-
+                <FormField
+                  control={form.control}
+                  name="birthDate"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Data de nascimento</FormLabel>
+                      <FormControl>
+                        <Input type="date" {...field} required />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />  
                 <FormField
                   control={form.control}
                   name="enrollmentNumber"
@@ -148,7 +158,7 @@ export default function StudentRegisterPage() {
                       <FormLabel>Número de matrícula</FormLabel>
                       <FormControl>
                         <Input
-                          placeholder="Ex.: 2024001234"
+                          placeholder="Seu número de matrícula"
                           {...field}
                           disabled={mutation.isPending}
                         />
@@ -214,12 +224,6 @@ export default function StudentRegisterPage() {
                     </FormItem>
                   )}
                 />
-
-                {serverError && (
-                  <div className="p-3 text-sm text-destructive bg-destructive/10 border border-destructive/30 rounded-md">
-                    {serverError}
-                  </div>
-                )}
 
                 <Button
                   type="submit"

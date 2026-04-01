@@ -14,6 +14,48 @@ export const JOB_APPLICATION_STATUS = {
 export type JobApplicationStatusValue =
   (typeof JOB_APPLICATION_STATUS)[keyof typeof JOB_APPLICATION_STATUS];
 
+/** Transições permitidas pelo backend (job-application-business.js) */
+const ALLOWED_TRANSITIONS: Record<JobApplicationStatusValue, JobApplicationStatusValue[]> = {
+  [JOB_APPLICATION_STATUS.APPLIED]: [
+    JOB_APPLICATION_STATUS.REVIEWING,
+    JOB_APPLICATION_STATUS.REJECTED,
+    JOB_APPLICATION_STATUS.WITHDRAWN,
+  ],
+  [JOB_APPLICATION_STATUS.REVIEWING]: [
+    JOB_APPLICATION_STATUS.INTERVIEWING,
+    JOB_APPLICATION_STATUS.REJECTED,
+  ],
+  [JOB_APPLICATION_STATUS.INTERVIEWING]: [
+    JOB_APPLICATION_STATUS.OFFER_SENT,
+    JOB_APPLICATION_STATUS.REJECTED,
+  ],
+  [JOB_APPLICATION_STATUS.OFFER_SENT]: [
+    JOB_APPLICATION_STATUS.HIRED,
+    JOB_APPLICATION_STATUS.REJECTED,
+    JOB_APPLICATION_STATUS.WITHDRAWN,
+  ],
+  [JOB_APPLICATION_STATUS.HIRED]: [],
+  [JOB_APPLICATION_STATUS.REJECTED]: [],
+  [JOB_APPLICATION_STATUS.WITHDRAWN]: [],
+  [JOB_APPLICATION_STATUS.EXPIRED]: [],
+};
+
+/** Status que encerram o processo (não permitem nova transição) */
+export const FINAL_STATUSES: JobApplicationStatusValue[] = [
+  JOB_APPLICATION_STATUS.HIRED,
+  JOB_APPLICATION_STATUS.REJECTED,
+  JOB_APPLICATION_STATUS.WITHDRAWN,
+  JOB_APPLICATION_STATUS.EXPIRED,
+];
+
+/** Próximos status permitidos para a empresa (sem WITHDRAWN — só estudante pode desistir) */
+export function getAllowedNextStatusForCompany(
+  currentStatus: JobApplicationStatusValue
+): JobApplicationStatusValue[] {
+  const allowed = ALLOWED_TRANSITIONS[currentStatus] ?? [];
+  return allowed.filter((s) => s !== JOB_APPLICATION_STATUS.WITHDRAWN);
+}
+
 export interface JobApplicationCompany {
   id: string;
   tradeName?: string;
@@ -34,10 +76,34 @@ export interface JobOpeningRef {
   salaryMin?: number | null;
   salaryMax?: number | null;
   location?: { city?: string; state?: string; country?: string; remote?: boolean } | null;
-  expirationDate?: string | null;
   createdAt?: string;
   updatedAt?: string;
   company?: JobApplicationCompany;
+}
+
+/** Estudante retornado junto da candidatura (ex.: listagem/detalhe para empresa) */
+export interface JobApplicationStudent {
+  id: string;
+  fullName?: string;
+  academicEmail?: string;
+  phoneNumber?: string | null;
+  birthDate?: string | null;
+}
+
+export interface JobApplicationFeedbackRecord {
+  id: string;
+  status: JobApplicationStatusValue;
+  feedback: string;
+  createdAt: string;
+}
+
+/** Breakdown do score (0–100) por critério */
+export interface ScoreBreakdown {
+  skillsMatch?: number;
+  educationMatch?: number;
+  experienceMatch?: number;
+  locationMatch?: number;
+  salaryMatch?: number;
 }
 
 export interface JobApplicationRecord {
@@ -47,16 +113,30 @@ export interface JobApplicationRecord {
   status: JobApplicationStatusValue;
   coverLetter: string | null;
   feedback: string | null;
+  /** Indica se a candidatura foi criada automaticamente pelo worker de auto-aplicação */
+  isAutoApply?: boolean;
   createdAt: string;
   updatedAt: string;
+  /** Score 0–100 (fit candidato × vaga). Null se ainda não calculado. */
+  finalScore?: number | null;
+  /** Detalhamento por critério (skills, educação, experiência, local, salário) */
+  scoreBreakdown?: ScoreBreakdown | null;
+  /** Resumo em texto gerado por IA para o recrutador */
+  aiInsights?: string | null;
   jobOpening?: JobOpeningRef;
+  student?: JobApplicationStudent;
+  feedbacks?: JobApplicationFeedbackRecord[];
 }
 
 export interface FindManyJobApplicationsParams {
   jobId?: string;
   status?: JobApplicationStatusValue;
+  companyId?: string;
+  companyTradeName?: string;
   limit?: number;
   offset?: number;
+  sortBy?: 'createdAt' | 'updatedAt' | 'finalScore';
+  sortOrder?: 'ASC' | 'DESC';
 }
 
 export interface FindManyJobApplicationsMeta {
@@ -126,6 +206,14 @@ export const jobApplicationService = {
     const response = await api.patch<JobApplicationRecord>(
       `/job-applications/${id}/status`,
       payload
+    );
+    return response.data;
+  },
+
+  /** POST /job-applications/:id/score — calcula e persiste score (breakdown + aiInsights). Apenas empresa. */
+  computeScore: async (id: string): Promise<JobApplicationRecord> => {
+    const response = await api.post<JobApplicationRecord>(
+      `/job-applications/${id}/score`
     );
     return response.data;
   },

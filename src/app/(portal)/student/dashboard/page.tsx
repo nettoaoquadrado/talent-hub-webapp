@@ -8,7 +8,6 @@ import {
   Building2,
   FileCheck,
   ArrowRight,
-  Sparkles,
 } from "lucide-react";
 import Link from "next/link";
 import { getUserId } from "@/lib/auth-store";
@@ -72,12 +71,9 @@ function companyLogo(view: StudentView): string | null {
 }
 
 export default function StudentDashboardPage() {
-  const userId = getUserId();
-
   const { data: student, isLoading: loadingStudent } = useQuery({
-    queryKey: ["student", "dashboard", userId],
-    queryFn: () => studentService.findByUserId(userId ?? ""),
-    enabled: !!userId,
+    queryKey: ["student", "dashboard"],
+    queryFn: () => studentService.findMe(),
   });
 
   const { data: applicationsData, isLoading: loadingApplications } = useQuery({
@@ -111,21 +107,17 @@ export default function StudentDashboardPage() {
     STATUS_OFFERS.includes(a.status)
   ).length;
 
-  const progress = student?.progressPercentage ?? 0;
-  const performance = student?.performancePercentage ?? 0;
-  const showProgress = progress > 0 || performance > 0;
-
   const isLoading = loadingStudent;
   const hasStudent = !!student;
 
   return (
-    <div className="space-y-8">
+    <div className="mx-auto w-full max-w-6xl px-3 sm:px-4 space-y-6 sm:space-y-8">
       {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-foreground sm:text-3xl">
+      <div className="min-w-0">
+        <h1 className="text-xl font-bold text-foreground sm:text-2xl lg:text-3xl truncate">
           {hasStudent ? `Olá, ${student.fullName.split(" ")[0]}!` : "Dashboard"}
         </h1>
-        <p className="mt-1 text-muted-foreground">
+        <p className="mt-1 text-sm text-muted-foreground">
           Visão geral do seu perfil, visualizações e candidaturas.
         </p>
       </div>
@@ -142,7 +134,7 @@ export default function StudentDashboardPage() {
       ) : (
         <>
           {/* Stats */}
-          <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <section className="grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard
               title="Visualizações do perfil"
               value={views.length}
@@ -170,63 +162,8 @@ export default function StudentDashboardPage() {
             />
           </section>
 
-          {/* Progress & Performance (optional) */}
-          {showProgress && (
-            <section className="grid gap-4 sm:grid-cols-2">
-              {progress > 0 && (
-                <Card>
-                  <CardHeader className="pb-2">
-                    <CardTitle className="flex items-center gap-2 text-base">
-                      <Sparkles className="size-4 text-primary" />
-                      Conclusão do perfil
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="flex items-center gap-3">
-                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-                        <div
-                          className="h-full rounded-full bg-primary transition-all"
-                          style={{ width: `${Math.min(100, progress)}%` }}
-                        />
-                      </div>
-                      <span className="text-sm font-medium tabular-nums text-muted-foreground">
-                        {Math.round(progress)}%
-                      </span>
-                    </div>
-                    <Button variant="link" className="mt-2 h-auto p-0" asChild>
-                      <Link href="/student/resume">Completar perfil</Link>
-                    </Button>
-                  </CardContent>
-                </Card>
-              )}
-              {performance > 0 && (
-                <Card>
-                  <CardHeader className="pb-2">
-                    <CardTitle className="flex items-center gap-2 text-base">
-                      <TrendingUp className="size-4 text-primary" />
-                      Performance
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="flex items-center gap-3">
-                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-                        <div
-                          className="h-full rounded-full bg-chart-2 transition-all"
-                          style={{ width: `${Math.min(100, performance)}%` }}
-                        />
-                      </div>
-                      <span className="text-sm font-medium tabular-nums text-muted-foreground">
-                        {Math.round(performance)}%
-                      </span>
-                    </div>
-                  </CardContent>
-                </Card>
-              )}
-            </section>
-          )}
-
           {/* Two columns: Who viewed | Recent applications */}
-          <section className="grid gap-6 lg:grid-cols-2">
+          <section className="grid gap-4 sm:gap-6 grid-cols-1 lg:grid-cols-2">
             {/* Quem viu seu perfil */}
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">

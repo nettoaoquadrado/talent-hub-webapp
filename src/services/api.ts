@@ -1,7 +1,7 @@
 import axios, { AxiosError, AxiosInstance } from 'axios';
 import { getAccessToken, clearAccessToken } from '@/lib/auth-store';
+import qs from 'qs';
 
-/** Formato padrão de erro da API (statusCode + body com code e message) */
 export interface ApiErrorBody {
   code?: string;
   message?: string;
@@ -14,13 +14,11 @@ const api: AxiosInstance = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
+  paramsSerializer: (params) => {
+    return qs.stringify(params, { arrayFormat: 'repeat', encode: true });
+  },
 });
 
-/**
- * Envia o JWT (access token) no header Authorization em todas as requisições
- * feitas com esta instância (apenas no client; no SSR não há token).
- * Chamadas que precisam de autenticação devem usar sempre este `api`.
- */
 api.interceptors.request.use((config) => {
   if (typeof window !== 'undefined') {
     const token = getAccessToken();
@@ -28,13 +26,13 @@ api.interceptors.request.use((config) => {
       config.headers.Authorization = `Bearer ${token}`;
     }
   }
+  // Para FormData, não definir Content-Type — o browser adiciona o boundary automaticamente
+  if (config.data instanceof FormData) {
+    delete config.headers['Content-Type'];
+  }
   return config;
 });
 
-/**
- * Extrai mensagem amigável de um erro da API ou de rede.
- * Use em catch de chamadas api.* ou em onError do React Query para exibir ao usuário.
- */
 export function getApiErrorMessage(error: unknown): string {
   if (!error) return 'Ocorreu um erro. Tente novamente.';
   const axiosErr = error as AxiosError<ApiErrorBody>;
@@ -56,9 +54,14 @@ api.interceptors.response.use(
   (error: AxiosError) => {
     if (error.response?.status === 401) {
       if (typeof window !== 'undefined') {
-        clearAccessToken();
-        console.error('Sessão expirada. Redirecionando para login...');
-        window.location.href = '/login/student';
+        const path = window.location.pathname;
+        const isCompany = path.startsWith('/company');
+        const loginPath = isCompany ? '/login/company' : '/login/student';
+        if (path !== loginPath && !path.startsWith('/login/')) {
+          clearAccessToken();
+          console.error('Sessão expirada. Redirecionando para login...');
+          window.location.href = loginPath;
+        }
       }
     }
     return Promise.reject(error);

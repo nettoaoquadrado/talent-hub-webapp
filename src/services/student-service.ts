@@ -1,7 +1,5 @@
 import { api } from './api';
 
-// --- Profile / student entity (aligned with backend model and API responses) ---
-
 export interface StudentEducation {
   institution: string;
   degree: string;
@@ -108,8 +106,6 @@ export interface Student {
   views?: StudentView[];
 }
 
-// --- Create payload (POST /students) ---
-
 export interface CreateStudentUser {
   email: string;
   password: string;
@@ -161,7 +157,7 @@ export interface CreateStudentPayload {
   enrollmentNumber: string;
   headline?: string | null;
   bio?: string | null;
-  birthDate?: string | null;
+  birthDate: string;
   phoneNumber?: string | null;
   linkedinUrl?: string | null;
   githubUrl?: string | null;
@@ -194,16 +190,12 @@ export interface CreateStudentPayload {
   languages?: CreateStudentLanguage[];
 }
 
-// --- Update payload (PUT /students/:id) ---
-
 export type UpdateStudentPayload = Omit<CreateStudentPayload, 'user'>;
-
-// --- Find many (GET /students) ---
 
 export interface FindManyStudentsParams {
   fullName?: string;
-  locationCity?: string;
-  locationState?: string;
+  addressCity?: string;
+  addressState?: string;
   maxSalaryBudget?: number;
   workModels?: string[];
   contractTypes?: string[];
@@ -227,8 +219,6 @@ export interface FindManyStudentsResponse {
   meta: FindManyStudentsMeta;
 }
 
-// --- File upload responses ---
-
 export interface AddResumeResponse {
   resumeUrl: string;
 }
@@ -237,12 +227,17 @@ export interface AddProfilePictureResponse {
   profilePictureUrl: string;
 }
 
-// --- Service ---
-
 export const studentService = {
-  findByUserId: async (userId: string): Promise<Student> => {
-    const response = await api.get<Student>(`/students/user/${userId}`);
+  findMe: async (): Promise<Student> => {
+    const response = await api.get<Student>(`/students/me`);
     return response.data;
+  },
+
+  getProfileCompletationPercentage: async (): Promise<number> => {
+    const response = await api.get<{ percentage: number }>(
+      "/students/me/profile-completation-percentage"
+    );
+    return response.data.percentage;
   },
 
   findById: async (id: string): Promise<Student> => {
@@ -293,12 +288,7 @@ export const studentService = {
     formData.append('resume', file);
     const response = await api.post<AddResumeResponse>(
       `/students/${id}/resume`,
-      formData,
-      {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
-      }
+      formData
     );
     return response.data;
   },
@@ -311,12 +301,7 @@ export const studentService = {
     formData.append('profilePicture', file);
     const response = await api.post<AddProfilePictureResponse>(
       `/students/${id}/profile-picture`,
-      formData,
-      {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
-      }
+      formData
     );
     return response.data;
   },

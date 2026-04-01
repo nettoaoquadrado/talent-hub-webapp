@@ -12,23 +12,14 @@ import {
   WORK_MODEL_OPTIONS,
   CONTRACT_TYPE_OPTIONS,
   BENEFIT_OPTIONS,
+  UF_OPTIONS,
 } from "@/lib/student-form-options";
-import { Card, CardContent, CardHeader, CardTitle, CardAction } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
-import { Search, Building2, MapPin, Briefcase, ChevronDown, X } from "lucide-react";
+import { FilterSection } from "@/components/listing/filter-section";
+import { Building2, MapPin, Briefcase } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const defaultFilters: FindManyJobOpeningsParams = {
@@ -48,10 +39,9 @@ function formatDate(dateStr: string) {
 }
 
 function locationLabel(job: JobOpeningRecord): string {
-  const loc = job.location;
+  const loc = job.addressCity;
   if (!loc) return "—";
-  if (loc.remote) return "Remoto";
-  const parts = [loc.city, loc.state].filter(Boolean);
+  const parts = [loc, job.addressState].filter(Boolean);
   return parts.length ? parts.join(", ") : "—";
 }
 
@@ -70,13 +60,12 @@ export default function StudentJobsPage() {
   const [filterForm, setFilterForm] = useState({
     companyTradeName: "",
     title: "",
-    location: "",
+    addressCity: "",
+    addressState: "",
     workModel: "",
     contractType: "",
     benefits: [] as string[],
   });
-  const [benefitsOpen, setBenefitsOpen] = useState(false);
-  const [benefitSearch, setBenefitSearch] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(true);
 
   const applyFilters = useCallback(() => {
@@ -88,20 +77,28 @@ export default function StudentJobsPage() {
       workModel: filterForm.workModel || undefined,
       contractType: filterForm.contractType || undefined,
       benefits: filterForm.benefits.length ? filterForm.benefits : undefined,
-      location: filterForm.location.trim() || undefined,
+      addressCity: filterForm.addressCity.trim() || undefined,
+      addressState: filterForm.addressState || undefined,
     }));
   }, [filterForm]);
+
+  const clearFilters = useCallback(() => {
+    setFilterForm({
+      companyTradeName: "",
+      title: "",
+      addressCity: "",
+      addressState: "",
+      workModel: "",
+      contractType: "",
+      benefits: [],
+    });
+    setFilters(defaultFilters);
+  }, []);
 
   const { data, isLoading } = useQuery({
     queryKey: ["job-openings", "list", filters],
     queryFn: () => jobOpeningService.findMany(filters),
   });
-
-  const filteredBenefitOptions = BENEFIT_OPTIONS.filter(
-    (o) =>
-      !benefitSearch.trim() ||
-      o.label.toLowerCase().includes(benefitSearch.trim().toLowerCase())
-  );
 
   const toggleBenefit = (value: string) => {
     setFilterForm((prev) => ({
@@ -112,204 +109,137 @@ export default function StudentJobsPage() {
     }));
   };
 
-  const removeBenefit = (value: string, e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setFilterForm((prev) => ({
-      ...prev,
-      benefits: prev.benefits.filter((b) => b !== value),
-    }));
-  };
-
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-foreground">Vagas</h1>
-        <p className="text-muted-foreground">
+    <div className="mx-auto w-full max-w-6xl px-3 sm:px-4 space-y-4 sm:space-y-6">
+      <div className="min-w-0">
+        <h1 className="text-xl sm:text-2xl font-bold text-foreground">Vagas</h1>
+        <p className="text-sm text-muted-foreground mt-0.5">
           Busque vagas por empresa, localidade, modelo de trabalho e benefícios.
         </p>
       </div>
 
-      <Card>
-        <Collapsible open={filtersOpen} onOpenChange={setFiltersOpen}>
-          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-4 border-b">
-            <CollapsibleTrigger asChild>
-              <button
-                type="button"
-                className="flex items-center gap-2 text-left outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background rounded-md -ml-1 pl-1"
+      <FilterSection
+        formId="student-jobs-filter-form"
+        open={filtersOpen}
+        onOpenChange={setFiltersOpen}
+        onApply={applyFilters}
+        onClear={clearFilters}
+      >
+        <div className="space-y-2">
+          <Label htmlFor="filter-companyTradeName">Empresa</Label>
+          <Input
+            id="filter-companyTradeName"
+            placeholder="Nome da empresa"
+            value={filterForm.companyTradeName}
+            onChange={(e) =>
+              setFilterForm((prev) => ({ ...prev, companyTradeName: e.target.value }))
+            }
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="filter-title">Título ou descrição</Label>
+          <Input
+            id="filter-title"
+            placeholder="Ex.: Desenvolvedor"
+            value={filterForm.title}
+            onChange={(e) =>
+              setFilterForm((prev) => ({ ...prev, title: e.target.value }))
+            }
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="filter-addressCity">Cidade</Label>
+          <Input
+            id="filter-addressCity"
+            placeholder="Ex.: São Paulo"
+            value={filterForm.addressCity}
+            onChange={(e) =>
+              setFilterForm((prev) => ({ ...prev, addressCity: e.target.value }))
+            }
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="filter-addressState">Estado (UF)</Label>
+          <select
+            id="filter-addressState"
+            value={filterForm.addressState}
+            onChange={(e) =>
+              setFilterForm((prev) => ({ ...prev, addressState: e.target.value }))
+            }
+            className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+            aria-label="Estado (UF)"
+          >
+            <option value="">Todos</option>
+            {UF_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="filter-workModel">Modelo de trabalho</Label>
+          <select
+            id="filter-workModel"
+            value={filterForm.workModel}
+            onChange={(e) =>
+              setFilterForm((prev) => ({ ...prev, workModel: e.target.value }))
+            }
+            className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+            aria-label="Modelo de trabalho"
+          >
+            <option value="">Todos</option>
+            {WORK_MODEL_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="filter-contractType">Tipo de vaga</Label>
+          <select
+            id="filter-contractType"
+            value={filterForm.contractType}
+            onChange={(e) =>
+              setFilterForm((prev) => ({ ...prev, contractType: e.target.value }))
+            }
+            className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+            aria-label="Tipo de vaga"
+          >
+            <option value="">Todos</option>
+            {CONTRACT_TYPE_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="space-y-2">
+          <span className="text-sm font-medium text-foreground block">Benefícios</span>
+          <div className="max-h-35 overflow-y-auto rounded-md border border-input p-2 flex flex-wrap gap-2">
+            {BENEFIT_OPTIONS.map((opt) => (
+              <label
+                key={opt.value}
+                className={cn(
+                  "inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-sm cursor-pointer transition-colors",
+                  filterForm.benefits.includes(opt.value)
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-muted hover:bg-muted/80 text-muted-foreground"
+                )}
               >
-                <ChevronDown
-                  className={cn("h-4 w-4 shrink-0 transition-transform", filtersOpen && "rotate-180")}
+                <input
+                  type="checkbox"
+                  checked={filterForm.benefits.includes(opt.value)}
+                  onChange={() => toggleBenefit(opt.value)}
+                  className="sr-only"
                 />
-                <CardTitle className="text-lg">Filtros</CardTitle>
-              </button>
-            </CollapsibleTrigger>
-            <CardAction className="col-start-2 row-span-2 row-start-1 self-center">
-              <Button onClick={applyFilters} className="gap-2">
-                <Search className="h-4 w-4" />
-                Buscar
-              </Button>
-            </CardAction>
-          </CardHeader>
-          <CollapsibleContent>
-        <CardContent className="space-y-4 pt-6">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <div className="space-y-2">
-              <Label>Empresa</Label>
-              <Input
-                placeholder="Nome da empresa"
-                value={filterForm.companyTradeName}
-                onChange={(e) =>
-                  setFilterForm((prev) => ({ ...prev, companyTradeName: e.target.value }))
-                }
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>Título ou descrição</Label>
-              <Input
-                placeholder="Ex.: Desenvolvedor"
-                value={filterForm.title}
-                onChange={(e) =>
-                  setFilterForm((prev) => ({ ...prev, title: e.target.value }))
-                }
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>Localidade</Label>
-              <Input
-                placeholder="Cidade ou estado"
-                value={filterForm.location}
-                onChange={(e) =>
-                  setFilterForm((prev) => ({ ...prev, location: e.target.value }))
-                }
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>Modelo de trabalho</Label>
-              <select
-                value={filterForm.workModel}
-                onChange={(e) =>
-                  setFilterForm((prev) => ({ ...prev, workModel: e.target.value }))
-                }
-                className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs"
-              >
-                <option value="">Todos</option>
-                {WORK_MODEL_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-2">
-              <Label>Tipo de vaga</Label>
-              <select
-                value={filterForm.contractType}
-                onChange={(e) =>
-                  setFilterForm((prev) => ({ ...prev, contractType: e.target.value }))
-                }
-                className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs"
-              >
-                <option value="">Todos</option>
-                {CONTRACT_TYPE_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-2">
-              <Label>Benefícios</Label>
-              <Popover open={benefitsOpen} onOpenChange={setBenefitsOpen}>
-                <PopoverTrigger asChild>
-                  <button
-                    type="button"
-                    className={cn(
-                      "flex h-auto min-h-9 w-full items-center gap-2 rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs",
-                      "hover:bg-muted/50 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
-                    )}
-                  >
-                    <span className="flex flex-1 flex-wrap items-center gap-1.5 text-left">
-                      {filterForm.benefits.length === 0 ? (
-                        <span className="text-muted-foreground">
-                          Selecione benefícios
-                        </span>
-                      ) : (
-                        filterForm.benefits.map((value) => {
-                          const opt = BENEFIT_OPTIONS.find((o) => o.value === value);
-                          return opt ? (
-                            <span
-                              key={opt.value}
-                              className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-xs"
-                            >
-                              {opt.label}
-                              <button
-                                type="button"
-                                onClick={(e) => removeBenefit(opt.value, e)}
-                                className="rounded p-0.5 hover:bg-muted-foreground/20"
-                                aria-label={`Remover ${opt.label}`}
-                              >
-                                <X className="h-3 w-3" />
-                              </button>
-                            </span>
-                          ) : null;
-                        })
-                      )}
-                    </span>
-                    <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent
-                  align="start"
-                  className="w-[var(--radix-popover-trigger-width)] max-h-64 p-0"
-                  onOpenAutoFocus={(e) => e.preventDefault()}
-                >
-                  <Input
-                    placeholder="Buscar benefício..."
-                    value={benefitSearch}
-                    onChange={(e) => setBenefitSearch(e.target.value)}
-                    className="m-2 h-8 border-0 border-b bg-transparent shadow-none focus-visible:ring-0"
-                  />
-                  <ul className="max-h-48 overflow-y-auto p-2">
-                    {filteredBenefitOptions.length === 0 ? (
-                      <li className="py-2 text-center text-sm text-muted-foreground">
-                        Nenhum benefício encontrado.
-                      </li>
-                    ) : (
-                      filteredBenefitOptions.map((opt) => (
-                        <li key={opt.value}>
-                          <button
-                            type="button"
-                            onClick={() => toggleBenefit(opt.value)}
-                            className={cn(
-                              "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-muted",
-                              filterForm.benefits.includes(opt.value) && "bg-muted/70"
-                            )}
-                          >
-                            <span
-                              className={cn(
-                                "flex h-4 w-4 shrink-0 items-center justify-center rounded border text-xs",
-                                filterForm.benefits.includes(opt.value)
-                                  ? "border-primary bg-primary text-primary-foreground"
-                                  : "border-input"
-                              )}
-                            >
-                              {filterForm.benefits.includes(opt.value) ? "✓" : ""}
-                            </span>
-                            {opt.label}
-                          </button>
-                        </li>
-                      ))
-                    )}
-                  </ul>
-                </PopoverContent>
-              </Popover>
-            </div>
+                {opt.label}
+              </label>
+            ))}
           </div>
-        </CardContent>
-          </CollapsibleContent>
-        </Collapsible>
-      </Card>
+        </div>
+      </FilterSection>
 
       {isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -333,7 +263,7 @@ export default function StudentJobsPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
           {data.records.map((job) => (
             <Link key={job.id} href={`/student/jobs/${job.id}`}>
               <Card className="h-full transition-colors hover:bg-muted/50">

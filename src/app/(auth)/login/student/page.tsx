@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useMutation } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { GraduationCap, Loader2 } from "lucide-react";
 
 import { setAccessToken } from "@/lib/auth-store";
@@ -30,9 +30,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { setStudentId } from "@/hooks/use-student-id";
 
-// 1. Schema de Validação (Zod)
 const loginSchema = z.object({
   email: z.string().email({ message: "Insira um e-mail válido." }),
   password: z
@@ -40,14 +38,11 @@ const loginSchema = z.object({
     .min(6, { message: "A senha deve ter no mínimo 6 caracteres." }),
 });
 
-// Inferir o tipo do formulário a partir do schema
 type LoginFormValues = z.infer<typeof loginSchema>;
 
 export default function StudentLoginPage() {
   const router = useRouter();
-  const [serverError, setServerError] = useState<string | null>(null);
 
-  // 2. Setup do React Hook Form
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
@@ -65,23 +60,20 @@ export default function StudentLoginPage() {
         setAccessToken(data.accessToken);
         router.push("/student/dashboard");
       } else {
-        setServerError("Acesso permitido apenas para estudantes. Use o portal correto.");
+        toast.error("Acesso permitido apenas para estudantes. Use o portal correto.");
       }
     },
     onError: (error: unknown) => {
-      setServerError(getApiErrorMessage(error));
+      toast.error(getApiErrorMessage(error));
     },
   });
 
-  // Função de submit
   function onSubmit(data: LoginFormValues) {
-    setServerError(null);
     mutation.mutate(data);
   }
 
   return (
     <div className="flex h-screen min-h-0">
-      {/* Lado esquerdo: imagem */}
       <div
         className="hidden md:block md:w-1/2 relative bg-secondary shrink-0"
         style={{
@@ -93,17 +85,17 @@ export default function StudentLoginPage() {
         <div className="absolute inset-0 bg-primary/20" aria-hidden />
       </div>
 
-      {/* Lado direito: área de login */}
-      <div className="flex flex-1 flex-col items-center justify-center bg-background p-6 md:p-12">
-        <Card className="w-full max-w-md border-border shadow-lg">
+      <div className="flex flex-1 flex-col items-center justify-center bg-background p-4 sm:p-6 md:p-12 min-w-0 overflow-auto">
+        <Card className="w-full max-w-md border-border shadow-lg min-w-0">
           <CardHeader className="space-y-1 text-center">
             <div className="flex justify-center mb-4">
-              <div className="p-3 bg-primary/10 rounded-full">
-                <GraduationCap className="h-8 w-8 text-primary" />
+              <div className="p-3 bg-primary/10 rounded-full shrink-0">
+                <GraduationCap className="h-7 w-7 sm:h-8 sm:w-8 text-primary" />
               </div>
             </div>
-            <CardTitle className="text-2xl font-bold text-foreground">
-              Talent Hub - Área do Estudante
+            <CardTitle className="text-xl sm:text-2xl font-bold text-foreground">
+              <p className="text-xl sm:text-2xl font-bold text-foreground">Talent Hub</p>
+              <p className="text-sm text-muted-foreground">Área do Estudante</p>
             </CardTitle>
             <CardDescription>
               Entre com suas credenciais
@@ -150,15 +142,9 @@ export default function StudentLoginPage() {
                   )}
                 />
 
-                {serverError && (
-                  <div className="p-3 text-sm text-destructive bg-destructive/10 border border-destructive/30 rounded-md">
-                    {serverError}
-                  </div>
-                )}
-
                 <Button
                   type="submit"
-                  className="w-full"
+                  className="w-full min-h-[44px]"
                   disabled={mutation.isPending}
                 >
                   {mutation.isPending ? (

@@ -23,10 +23,10 @@ import {
 
 const navItems = [
   { href: "/student/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/student/resume", label: "Perfil e Currículo", icon: FileText },
   { href: "/student/jobs", label: "Vagas", icon: Briefcase },
   { href: "/student/companies", label: "Empresas", icon: Building2 },
   { href: "/student/applications", label: "Candidaturas", icon: FileCheck },
-  { href: "/student/resume", label: "Currículo", icon: FileText },
 ] as const;
 
 type StudentSidebarProps = {
@@ -68,7 +68,7 @@ export function StudentSidebar({
               collapsed ? "md:hidden" : "max-md:sr-only"
             )}
           >
-            Talent Hub
+            Talent Hub - Estudantes
           </span>
         </div>
         <nav

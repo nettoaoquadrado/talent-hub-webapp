@@ -247,11 +247,11 @@ export function ResumeLanguagesSection({
                           <ComboboxContent>
                             <ComboboxEmpty>Nenhum idioma encontrado.</ComboboxEmpty>
                             <ComboboxList>
-                              {LANGUAGE_OPTIONS.map((opt) => (
+                              {(opt: { value: string; label: string }) => (
                                 <ComboboxItem key={opt.value} value={opt}>
                                   {opt.label}
                                 </ComboboxItem>
-                              ))}
+                              )}
                             </ComboboxList>
                           </ComboboxContent>
                         </Combobox>

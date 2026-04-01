@@ -92,7 +92,7 @@ export function ResumeCertificationsSection({
 
   function remove(index: number) {
     const next = certifications.filter((_, i) => i !== index);
-    onSave({ certifications: next });
+    onSave({ certifications: next } as UpdateStudentPayload);
   }
 
   async function onSubmit(values: CertificationFormValues) {
@@ -112,11 +112,10 @@ export function ResumeCertificationsSection({
       next = [...certifications, newCert];
     }
     try {
-      await onSave({ certifications: next });
+      await onSave({ certifications: next } as UpdateStudentPayload);
       setModalOpen(false);
       form.reset(emptyForm);
     } catch {
-      // Erro exibido via toast no page
     }
   }
 
@@ -182,7 +181,7 @@ export function ResumeCertificationsSection({
         </CardContent>
       </Card>
 
-      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+      <Dialog open={modalOpen} onOpenChange={setModalOpen} modal={false}>
         <DialogContent className="sm:max-w-md p-0" showCloseButton>
           <DialogHeader>
             <DialogTitle>

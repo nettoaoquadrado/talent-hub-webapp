@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -11,7 +11,7 @@ import type {
   UpdateStudentPayload,
   StudentSkill,
 } from "@/services/student-service";
-import { api } from "@/services/api";
+import { skillService, type SkillRecord } from "@/services/skill-service";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -39,12 +39,6 @@ import {
 } from "@/components/ui/combobox";
 import { SKILL_LEVEL_OPTIONS } from "@/lib/student-form-options";
 import { cn } from "@/lib/utils";
-
-interface SkillOption {
-  id: string;
-  name: string;
-  type?: string;
-}
 
 function getLabel(value: string, options: { value: string; label: string }[]) {
   return options.find((o) => o.value === value)?.label ?? value;
@@ -98,18 +92,32 @@ export function ResumeSkillsSection({
 }) {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [skillTypeTab, setSkillTypeTab] = useState<"hard" | "soft">("hard");
   const skills = student.skills ?? [];
 
   const { data: skillsResponse } = useQuery({
-    queryKey: ["skills"],
-    queryFn: async () => {
-      const res = await api.get<{ records: SkillOption[] }>("/skills");
-      return res.data;
-    },
+    queryKey: ["skills", "list"],
+    queryFn: () => skillService.findMany({ limit: 100 }),
   });
 
-  const skillOptions = skillsResponse?.records ?? [];
+  const skillOptions: SkillRecord[] = skillsResponse?.records ?? [];
+  const hardSkills = useMemo(
+    () => skillOptions.filter((s) => s.type === "hard"),
+    [skillOptions]
+  );
+  const softSkills = useMemo(
+    () => skillOptions.filter((s) => s.type === "soft"),
+    [skillOptions]
+  );
 
+  const hardSkillItems = useMemo(
+    () => hardSkills.map((s) => ({ value: s.id, label: s.name })),
+    [hardSkills]
+  );
+  const softSkillItems = useMemo(
+    () => softSkills.map((s) => ({ value: s.id, label: s.name })),
+    [softSkills]
+  );
   const form = useForm<SkillFormValues>({
     resolver: zodResolver(skillSchema),
     defaultValues: { skillId: "", level: "" },
@@ -117,6 +125,7 @@ export function ResumeSkillsSection({
 
   function openAdd() {
     setEditingIndex(null);
+    setSkillTypeTab("hard");
     form.reset({ skillId: "", level: "" });
     setModalOpen(true);
   }
@@ -124,6 +133,8 @@ export function ResumeSkillsSection({
   function openEdit(index: number) {
     const s = skills[index];
     setEditingIndex(index);
+    const type = getSkillType(s.skillId);
+    setSkillTypeTab(type === "hard" ? "hard" : type === "soft" ? "soft" : "hard");
     form.reset({
       skillId: s.skillId,
       level: s.level,
@@ -131,9 +142,20 @@ export function ResumeSkillsSection({
     setModalOpen(true);
   }
 
+  function getSkillType(skillId: string): "hard" | "soft" | "other" {
+    const skill = skillOptions.find((o) => o.id === skillId);
+    if (skill?.type === "hard") return "hard";
+    if (skill?.type === "soft") return "soft";
+    return "other";
+  }
+
   function remove(index: number) {
-    const next = skills.filter((_, i) => i !== index);
-    onSave({ skills: next });
+    const next = skills.filter((_, i) => i !== index).map((s) => {
+      delete s.skill;
+      return s;
+    });
+
+    onSave({ skills: next } as UpdateStudentPayload);
   }
 
   async function onSubmit(values: SkillFormValues) {
@@ -148,18 +170,82 @@ export function ResumeSkillsSection({
       next = [...skills, newSkill];
     }
     try {
-      await onSave({ skills: next });
+      next = next.map((s) => {
+        delete s.skill;
+        return s;
+      });
+
+      await onSave({ skills: next } as UpdateStudentPayload);
       setModalOpen(false);
       form.reset({ skillId: "", level: "" });
     } catch {
-      // Erro exibido via toast no page
     }
   }
 
-  const comboboxItems = skillOptions.map((opt) => ({
-    value: opt.id,
-    label: opt.name,
-  }));
+  const hardSkillsList = useMemo(
+    () =>
+      skills
+        .map((s, index) => ({ s, index }))
+        .filter(({ s }) => getSkillType(s.skillId) === "hard"),
+    [skills, skillOptions]
+  );
+  const softSkillsList = useMemo(
+    () =>
+      skills
+        .map((s, index) => ({ s, index }))
+        .filter(({ s }) => getSkillType(s.skillId) === "soft"),
+    [skills, skillOptions]
+  );
+  const otherSkillsList = useMemo(
+    () =>
+      skills
+        .map((s, index) => ({ s, index }))
+        .filter(({ s }) => getSkillType(s.skillId) === "other"),
+    [skills, skillOptions]
+  );
+
+  function renderSkillItem(
+    s: (typeof skills)[0],
+    index: number
+  ) {
+    return (
+      <li
+        key={index}
+        className="flex items-start justify-between gap-2 rounded-lg border p-4"
+      >
+        <div>
+          <p className="font-medium">
+            {s.skill?.name ??
+              skillOptions.find((o) => o.id === s.skillId)?.name ??
+              s.skillId}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            {getLabel(s.level, SKILL_LEVEL_OPTIONS)}
+          </p>
+        </div>
+        <div className="flex gap-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => openEdit(index)}
+            aria-label="Editar"
+          >
+            <Pencil className="h-4 w-4" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => remove(index)}
+            aria-label="Excluir"
+          >
+            <Trash2 className="h-4 w-4" />
+          </Button>
+        </div>
+      </li>
+    );
+  }
 
   return (
     <>
@@ -176,43 +262,38 @@ export function ResumeSkillsSection({
               Nenhuma habilidade cadastrada. Clique em Adicionar para incluir.
             </p>
           ) : (
-            <ul className="flex flex-col gap-3">
-              {skills.map((s, index) => (
-                <li
-                  key={index}
-                  className="flex items-start justify-between gap-2 rounded-lg border p-4"
-                >
-                  <div>
-                    <p className="font-medium">
-                      {s.skill?.name ?? skillOptions.find((o) => o.id === s.skillId)?.name ?? s.skillId}
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                      {getLabel(s.level, SKILL_LEVEL_OPTIONS)}
-                    </p>
-                  </div>
-                  <div className="flex gap-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => openEdit(index)}
-                      aria-label="Editar"
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => remove(index)}
-                      aria-label="Excluir"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <div className="flex flex-col gap-6">
+              {hardSkillsList.length > 0 && (
+                <div className="space-y-2">
+                  <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                    Hard skills
+                  </span>
+                  <ul className="flex flex-col gap-3">
+                    {hardSkillsList.map(({ s, index }) => renderSkillItem(s, index))}
+                  </ul>
+                </div>
+              )}
+              {softSkillsList.length > 0 && (
+                <div className="space-y-2">
+                  <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                    Soft skills
+                  </span>
+                  <ul className="flex flex-col gap-3">
+                    {softSkillsList.map(({ s, index }) => renderSkillItem(s, index))}
+                  </ul>
+                </div>
+              )}
+              {otherSkillsList.length > 0 && (
+                <div className="space-y-2">
+                  <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                    Outras habilidades
+                  </span>
+                  <ul className="flex flex-col gap-3">
+                    {otherSkillsList.map(({ s, index }) => renderSkillItem(s, index))}
+                  </ul>
+                </div>
+              )}
+            </div>
           )}
           <Button type="button" variant="outline" onClick={openAdd} className="w-fit">
             <Plus className="mr-2 h-4 w-4" />
@@ -242,38 +323,86 @@ export function ResumeSkillsSection({
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-1 min-h-0 flex-col overflow-hidden">
               <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
+                <div className="space-y-2">
+                  <FormLabel>Tipo de habilidade</FormLabel>
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      variant={skillTypeTab === "hard" ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => {
+                        setSkillTypeTab("hard");
+                        const currentSkillId = form.getValues("skillId");
+                        if (currentSkillId && getSkillType(currentSkillId) !== "hard") {
+                          form.setValue("skillId", "");
+                        }
+                      }}
+                    >
+                      Hard skill
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={skillTypeTab === "soft" ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => {
+                        setSkillTypeTab("soft");
+                        const currentSkillId = form.getValues("skillId");
+                        if (currentSkillId && getSkillType(currentSkillId) !== "soft") {
+                          form.setValue("skillId", "");
+                        }
+                      }}
+                    >
+                      Soft skill
+                    </Button>
+                  </div>
+                </div>
                 <FormField
                   control={form.control}
                   name="skillId"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Habilidade *</FormLabel>
-                      <FormControl>
-                        <Combobox
-                          items={comboboxItems}
-                          value={
-                            comboboxItems.find((o) => o.value === field.value) ?? null
-                          }
-                          onValueChange={(opt) => field.onChange(opt?.value ?? "")}
-                          itemToStringValue={(opt) => opt.label}
-                          isItemEqualToValue={(a, b) => a?.value === b?.value}
-                        >
-                          <ComboboxInput placeholder="Selecione a habilidade" />
-                          <ComboboxContent>
-                            <ComboboxEmpty>Nenhuma habilidade encontrada.</ComboboxEmpty>
-                            <ComboboxList>
-                              {comboboxItems.map((opt) => (
-                                <ComboboxItem key={opt.value} value={opt}>
-                                  {opt.label}
-                                </ComboboxItem>
-                              ))}
-                            </ComboboxList>
-                          </ComboboxContent>
-                        </Combobox>
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
+                  render={({ field }) => {
+                    const items =
+                      skillTypeTab === "hard" ? hardSkillItems : softSkillItems;
+                    const currentValue =
+                      items.find((o) => o.value === field.value) ?? null;
+                    const valueInCurrentTab = currentValue;
+                    return (
+                      <FormItem>
+                        <FormLabel>Habilidade *</FormLabel>
+                        <FormControl>
+                          <Combobox
+                            items={items}
+                            value={valueInCurrentTab}
+                            onValueChange={(opt) => field.onChange(opt?.value ?? "")}
+                            itemToStringValue={(opt) => opt.label}
+                            isItemEqualToValue={(a, b) => a?.value === b?.value}
+                          >
+                            <ComboboxInput
+                              placeholder={
+                                skillTypeTab === "hard"
+                                  ? "Selecione a hard skill"
+                                  : "Selecione a soft skill"
+                              }
+                            />
+                            <ComboboxContent>
+                              <ComboboxEmpty>
+                                {skillTypeTab === "hard"
+                                  ? "Nenhuma hard skill encontrada."
+                                  : "Nenhuma soft skill encontrada."}
+                              </ComboboxEmpty>
+                              <ComboboxList>
+                                {(opt: { value: string; label: string }) => (
+                                  <ComboboxItem key={opt.value} value={opt}>
+                                    {opt.label}
+                                  </ComboboxItem>
+                                )}
+                              </ComboboxList>
+                            </ComboboxContent>
+                          </Combobox>
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    );
+                  }}
                 />
                 <FormField
                   control={form.control}

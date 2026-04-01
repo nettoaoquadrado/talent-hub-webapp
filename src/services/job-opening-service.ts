@@ -25,12 +25,21 @@ export interface JobOpeningRecord {
   description: string;
   requirements: string[];
   requiredSkills?: string[] | null;
+  acceptAutoApply?: boolean | null;
   salary?: number | null;
-  location?: JobOpeningLocation | null;
+  addressStreet?: string | null;
+  addressNumber?: string | null;
+  addressComplement?: string | null;
+  addressNeighborhood?: string | null;
+  addressCity?: string | null;
+  addressState?: string | null;
+  addressCountry?: string | null;
+  addressZipCode?: string | null;
   status: string;
   workModel?: string | null;
   contractType?: string | null;
   degreeType?: string | null;
+  seniority?: string | null;
   minExperience?: number | null;
   maxExperience?: number | null;
   minAge?: number | null;
@@ -41,12 +50,12 @@ export interface JobOpeningRecord {
   otherBenefits?: string[] | null;
   salaryMin?: number | null;
   salaryMax?: number | null;
-  expirationDate?: string | null;
   startDate?: string | null;
   endDate?: string | null;
   createdAt: string;
   updatedAt: string;
   company?: JobOpeningCompany;
+  applicationCount?: string | number | null;
 }
 
 export interface FindManyJobOpeningsParams {
@@ -58,10 +67,9 @@ export interface FindManyJobOpeningsParams {
   workModel?: string;
   contractType?: string;
   degreeType?: string;
-  location?: string;
-  city?: string;
-  state?: string;
-  country?: string;
+  seniority?: string;
+  addressCity?: string;
+  addressState?: string;
   salaryMin?: number;
   salaryMax?: number;
   minAge?: number;
@@ -73,9 +81,7 @@ export interface FindManyJobOpeningsParams {
   benefits?: string[];
   createdAfter?: string;
   createdBefore?: string;
-  expirationAfter?: string;
-  expirationBefore?: string;
-  sortBy?: "createdAt" | "updatedAt" | "title" | "salary" | "expirationDate";
+  sortBy?: "createdAt" | "updatedAt" | "title" | "salary";
   sortOrder?: "ASC" | "DESC";
   limit?: number;
   offset?: number;
@@ -94,6 +100,41 @@ export interface FindManyJobOpeningsResponse {
   meta: FindManyJobOpeningsMeta;
 }
 
+export interface CreateJobOpeningPayload {
+  companyId: string;
+  title: string;
+  description: string;
+  requirements: string[];
+  status?: string | null;
+  acceptAutoApply?: boolean | null;
+  workModel?: string | null;
+  contractType?: string | null;
+  degreeType?: string | null;
+  seniority?: string | null;
+  salary?: number | null;
+  salaryMin?: number | null;
+  salaryMax?: number | null;
+  addressStreet?: string | null;
+  addressNumber?: string | null;
+  addressComplement?: string | null;
+  addressNeighborhood?: string | null;
+  addressCity?: string | null;
+  addressState?: string | null;
+  addressCountry?: string | null;
+  addressZipCode?: string | null;
+  requiredSkills?: string[] | null;
+  minExperience?: number | null;
+  maxExperience?: number | null;
+  minAge?: number | null;
+  maxAge?: number | null;
+  requireCompleteGraduation?: boolean | null;
+  availableForRelocation?: boolean | null;
+  benefits?: string[] | null;
+  otherBenefits?: string[] | null;
+  startDate?: string | null;
+  endDate?: string | null;
+}
+
 export const jobOpeningService = {
   findMany: async (
     params?: FindManyJobOpeningsParams
@@ -108,5 +149,27 @@ export const jobOpeningService = {
   findById: async (id: string): Promise<JobOpeningRecord> => {
     const response = await api.get<JobOpeningRecord>(`/job-openings/${id}`);
     return response.data;
+  },
+
+  create: async (
+    payload: CreateJobOpeningPayload
+  ): Promise<JobOpeningRecord> => {
+    const response = await api.post<JobOpeningRecord>("/job-openings", payload);
+    return response.data;
+  },
+
+  update: async (
+    id: string,
+    payload: Omit<CreateJobOpeningPayload, "companyId">
+  ): Promise<JobOpeningRecord> => {
+    const response = await api.put<JobOpeningRecord>(
+      `/job-openings/${id}`,
+      payload
+    );
+    return response.data;
+  },
+
+  deleteById: async (id: string): Promise<void> => {
+    await api.delete(`/job-openings/${id}`);
   },
 };

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   User,
+  MapPin,
   Briefcase,
   GraduationCap,
   Sparkles,
@@ -12,25 +13,25 @@ import {
   Loader2,
   SlidersHorizontal,
 } from "lucide-react";
-import { getStudentId } from "@/hooks/use-student-id";
 import { studentService } from "@/services/student-service";
-import type { Student, UpdateStudentPayload } from "@/services/student-service";
+import type { UpdateStudentPayload } from "@/services/student-service";
 import { toast } from "sonner";
 import { getApiErrorMessage } from "@/services/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { ResumeBasicDataSection } from "./resume-basic-data-section";
+import { ResumeAddressSection } from "./resume-address-section";
 import { ResumeExperiencesSection } from "./resume-experiences-section";
 import { ResumeEducationSection } from "./resume-education-section";
 import { ResumeSkillsSection } from "./resume-skills-section";
 import { ResumeCertificationsSection } from "./resume-certifications-section";
 import { ResumeLanguagesSection } from "./resume-languages-section";
 import { ResumePreferencesSection } from "./resume-preferences-section";
-import { getUserId } from "@/lib/auth-store";
 
 export type ResumeSectionId =
   | "basic"
+  | "address"
   | "preferences"
   | "experiences"
   | "education"
@@ -40,6 +41,7 @@ export type ResumeSectionId =
 
 const SECTIONS: { id: ResumeSectionId; label: string; icon: React.ElementType }[] = [
   { id: "basic", label: "Dados básicos", icon: User },
+  { id: "address", label: "Endereço", icon: MapPin },
   { id: "preferences", label: "Preferências", icon: SlidersHorizontal },
   { id: "experiences", label: "Experiências", icon: Briefcase },
   { id: "education", label: "Educação", icon: GraduationCap },
@@ -49,14 +51,12 @@ const SECTIONS: { id: ResumeSectionId; label: string; icon: React.ElementType }[
 ];
 
 export default function StudentResumePage() {
-  const userId = getUserId();
   const [currentSection, setCurrentSection] = useState<ResumeSectionId>("basic");
   const queryClient = useQueryClient();
 
   const { data: student, isLoading, error } = useQuery({
-    queryKey: ["user", "student", userId],
-    queryFn: () => studentService.findByUserId(userId ?? ""),
-    enabled: !!userId,
+    queryKey: ["user", "student"],
+    queryFn: () => studentService.findMe(),
   }); 
 
   const updateMutation = useMutation({
@@ -64,32 +64,14 @@ export default function StudentResumePage() {
       return studentService.update(student?.id ?? "", payload);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["user", "student", userId] });
-      queryClient.invalidateQueries({ queryKey: ["student", "layout", userId] });
+      queryClient.invalidateQueries({ queryKey: ["user", "student"] });
+      queryClient.invalidateQueries({ queryKey: ["student", "layout"] });
+      queryClient.invalidateQueries({ queryKey: ["student", "profile-completation-percentage"] });
     },
     onError: (error) => {
       toast.error(getApiErrorMessage(error));
     },
   });
-
-  if (!userId) {
-    return (
-      <div className="space-y-4">
-        <h1 className="text-2xl font-bold text-foreground">Currículo</h1>
-        <Card>
-          <CardContent className="pt-6">
-            <p className="text-muted-foreground">
-              Não foi possível carregar seu perfil. Faça login ou complete seu cadastro
-              para editar seu currículo.
-            </p>
-            <Button asChild className="mt-4">
-              <a href="/login/student">Ir para o login</a>
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
 
   if (isLoading) {
     return (
@@ -101,8 +83,8 @@ export default function StudentResumePage() {
 
   if (error || !student) {
     return (
-      <div className="space-y-4">
-        <h1 className="text-2xl font-bold text-foreground">Currículo</h1>
+      <div className="mx-auto w-full max-w-5xl px-3 sm:px-4 space-y-4">
+        <h1 className="text-xl sm:text-2xl font-bold text-foreground">Currículo</h1>
         <Card>
           <CardContent className="pt-6">
             <p className="text-destructive">
@@ -115,17 +97,16 @@ export default function StudentResumePage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-foreground">Currículo</h1>
-        <p className="text-muted-foreground">
+    <div className="mx-auto w-full max-w-5xl px-3 sm:px-4 space-y-4 sm:space-y-6">
+      <div className="min-w-0">
+        <h1 className="text-xl sm:text-2xl font-bold text-foreground">Currículo</h1>
+        <p className="text-sm text-muted-foreground mt-0.5">
           Preencha as seções do seu perfil. Use o menu à esquerda para navegar.
         </p>
       </div>
-      <div className="flex flex-col gap-6 lg:flex-row">
-      {/* Menu esquerdo: labels das seções empilhados em coluna */}
+      <div className="flex flex-col gap-4 sm:gap-6 lg:flex-row">
       <nav
-        className="flex shrink-0 flex-col gap-1 lg:w-56"
+        className="flex shrink-0 flex-row flex-wrap gap-1 lg:flex-col lg:w-56"
         aria-label="Seções do currículo"
       >
         {SECTIONS.map(({ id, label, icon: Icon }) => (
@@ -134,7 +115,7 @@ export default function StudentResumePage() {
             type="button"
             variant={currentSection === id ? "secondary" : "ghost"}
             className={cn(
-              "justify-start gap-2 font-normal",
+              "justify-start gap-2 font-normal min-h-[44px] sm:min-h-9",
               currentSection === id && "bg-primary/10 text-primary"
             )}
             onClick={() => setCurrentSection(id)}
@@ -145,7 +126,6 @@ export default function StudentResumePage() {
         ))}
       </nav>
 
-      {/* Área de preenchimento à direita */}
       <div className="min-w-0 flex-1">
         {currentSection === "basic" && (
           <ResumeBasicDataSection
@@ -154,7 +134,14 @@ export default function StudentResumePage() {
             isSaving={updateMutation.isPending}
             saveError={updateMutation.error ? getApiErrorMessage(updateMutation.error) : null}
             queryClient={queryClient}
-            userId={userId}
+          />
+        )}
+        {currentSection === "address" && (
+          <ResumeAddressSection
+            student={student}
+            onSave={(payload: UpdateStudentPayload) => updateMutation.mutate(payload)}
+            isSaving={updateMutation.isPending}
+            saveError={updateMutation.error ? getApiErrorMessage(updateMutation.error) : null}
           />
         )}
         {currentSection === "preferences" && (

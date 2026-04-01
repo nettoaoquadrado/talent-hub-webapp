@@ -73,7 +73,7 @@ export function ResumeExperiencesSection({
     form.reset(emptyForm);
     setModalOpen(true);
   }
-
+  
   function openEdit(index: number) {
     const exp = experiences[index];
     setEditingIndex(index);
@@ -90,8 +90,8 @@ export function ResumeExperiencesSection({
 
   function remove(index: number) {
     const next = experiences.filter((_, i) => i !== index);
-    onSave({ experiences: next });
-  }
+    onSave({ experiences: next } as UpdateStudentPayload);
+  } 
 
   async function onSubmit(values: ExperienceFormValues) {
     const newExp: StudentExperience = {
@@ -109,7 +109,7 @@ export function ResumeExperiencesSection({
       next = [...experiences, newExp];
     }
     try {
-      await onSave({ experiences: next });
+      await onSave({ experiences: next } as UpdateStudentPayload);
       setModalOpen(false);
       form.reset(emptyForm);
     } catch {
@@ -181,7 +181,7 @@ export function ResumeExperiencesSection({
         </CardContent>
       </Card>
 
-      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+      <Dialog open={modalOpen} onOpenChange={setModalOpen} modal={false}>
         <DialogContent className="sm:max-w-md p-0" showCloseButton>
           <DialogHeader>
             <DialogTitle>
